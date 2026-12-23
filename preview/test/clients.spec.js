@@ -77,7 +77,7 @@ test("TV: 960×540 Layoutpunkte lassen alle Menüpunkte erreichbar", async ({ pa
 test("TV: Player spielt, pausiert und Dialog-Zurück verlässt das Video nicht", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await ready(page, "tv");
-  await key(page, "ArrowRight"); await key(page, "Enter");
+  await enter(page); await key(page, "Enter");
   await expect.poll(() => page.locator("video").evaluate((v) => v.currentTime)).toBeGreaterThan(.2);
   await key(page, "Enter");
   await expect.poll(() => page.locator("video").evaluate((v) => v.paused)).toBe(true);
@@ -122,7 +122,7 @@ test("TV-Videofehler bleibt mit OK auf Wiederholen bedienbar", async ({ page }) 
   await page.setViewportSize({ width: 1280, height: 720 });
   await ready(page, "tv");
   await page.route("**/sample.mp4*", (route) => route.abort());
-  await key(page, "ArrowRight"); await key(page, "Enter");
+  await enter(page); await key(page, "Enter");
   // Erst nach drei stillen Versuchen mit Pausen dazwischen gibt der Player auf.
   await expect(page.getByText("Wiedergabe nicht verfügbar", { exact: true })).toBeVisible({ timeout: 15000 });
   await expect(selected(page)).toHaveText("Erneut versuchen");
@@ -157,7 +157,7 @@ test("Handy: Serverfehler zeigt Wiederholen statt einer leeren Mediathek", async
 
 test("TV: OK pausiert auch bei verborgener Leiste, Navigation hält sie offen", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
-  await ready(page, "tv"); await key(page, "ArrowRight"); await key(page, "Enter");
+  await ready(page, "tv"); await enter(page); await key(page, "Enter");
   await expect(page.getByRole("button", { name: "Bedienelemente anzeigen" })).toBeVisible({ timeout: 9000 });
   await key(page, "Enter");
   await expect.poll(() => page.locator("video").evaluate((v) => v.paused)).toBe(true);
@@ -222,7 +222,7 @@ test("Handy quer: Sprachmenü und Darstellung bleiben im sichtbaren Bereich", as
 
 test("TV: Abwärts öffnet den Weg zur Sprache, Untertitel liegen oberhalb der Bedienung", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
-  await ready(page, "tv"); await key(page, "ArrowRight"); await key(page, "Enter");
+  await ready(page, "tv"); await enter(page); await key(page, "Enter");
   await expect.poll(() => page.locator("video").evaluate((v) => v.currentTime)).toBeGreaterThan(.2);
   await key(page, "Enter");
   await expect.poll(() => page.locator("video").evaluate((v) => v.paused)).toBe(true);

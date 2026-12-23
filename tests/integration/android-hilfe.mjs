@@ -82,6 +82,15 @@ export const frage = async (pfad, body) => { const r = await fetch(`${basis}${pf
 export const stand = async (typ, id) => (await frage("/api/progress")).find((p) => p.mediaType === typ && p.refId === id) ?? { position: 0, watched: false };
 export async function bis(was, text, ms = 40000) { for (const ende = Date.now() + ms; ;) { const w = await was(); if (w) return w; if (Date.now() > ende) throw new Error(`Nicht eingetreten: ${text}`); await warte(500); } }
 export const ok = (text) => console.log(`  ✓ ${text}`);
+/** Welche Ansicht hält den Android-Fokus? Tasten erreichen React Native nur, wenn sie in dessen Baum liegt. */
+export function fokusAnsicht() {
+  const zeilen = sh("dumpsys activity top").split("\n"), i = zeilen.findIndex((z) => /\{[0-9a-f]+ [VIG][F.]\S* \.F/.test(z));
+  if (i < 0) return "keine";
+  const tiefe = (z) => z.search(/\S/), kurz = (z) => z.trim().replace(/^.*?([A-Za-z0-9_$]+)\{(\S+) (\S+) (\S+) (\S+).*$/, "$1 $5");
+  const pfad = [kurz(zeilen[i])]; let t = tiefe(zeilen[i]);
+  for (let k = i - 1; k >= 0 && pfad.length < 5; k--) if (/\{[0-9a-f]+ /.test(zeilen[k]) && tiefe(zeilen[k]) < t) { t = tiefe(zeilen[k]); pfad.push(kurz(zeilen[k])); }
+  return pfad.join(" < ");
+}
 /** Gerät neu starten und warten, bis der Startbildschirm da ist. */
 export async function geraetNeuStarten() {
   adb("reboot"); await warte(8000);

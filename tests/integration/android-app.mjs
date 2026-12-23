@@ -32,7 +32,7 @@ async function abschnitt(name, fn, pflicht = false) {
     fehler++; process.exitCode = 1; console.log("  ✗", e.message);
     try { bild("fehler"); console.log(protokoll()); } catch { /* Emulator antwortet nicht mehr */ }
     if (pflicht) throw e;
-    sh(`am force-stop ${PAKET}`); await oeffne(); await sieht("Weiterschauen", 40000);
+    sh(`am force-stop ${PAKET}`); await oeffne(); await sieht("Neu hinzugefügt", 40000);
   }
 }
 
@@ -61,7 +61,7 @@ try {
     assert.ok((await stand("movie", 1)).position - beimVerlassen < 2, "Nach dem Verlassen der App lief der Film weiter"); ok("Beim Verlassen der App hält der Film an");
     await oeffne(); await sieht(/^Qualität/, 20000); bild("angehalten");
     // „Stelle 23" muss zu der Zeit stehen, die oben links ins Testbild eingebrannt ist
-    await tippe(/^Sprache & Untertitel/); bild("spuren"); await tippe(/^Untertitel: (?!Aus)/); await zurueck(); await tippe("Abspielen"); await warte(6000); bild("untertitel", NUR_VIDEO); sh("input keyevent 3"); await warte(1500); await oeffne();
+    await tippe(/^Sprache & Untertitel/); await tippe("Untertitel"); bild("spuren"); await tippe(/^Untertitel: (?!Aus)/); await zurueck(); await tippe("Abspielen"); await warte(6000); bild("untertitel", NUR_VIDEO); sh("input keyevent 3"); await warte(1500); await oeffne();
     await tippe(/^Qualität/); await sieht("Automatisch"); bild("qualitaet"); await tippe("360p");
     await bis(() => { try { return /scale=[^ ]*640/.test(execFileSync("pgrep", ["-af", "ffmpeg"]).toString()); } catch { return false; } }, "der Server rechnet auf 360p um"); ok("Qualität 360p kommt vom Server");
     if (suche("Abspielen")) await tippe("Abspielen");
