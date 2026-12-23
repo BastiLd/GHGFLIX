@@ -43,6 +43,7 @@ Alle Pakete tragen Version **3.8.0**, Android **Versionscode 25**, iOS-Buildnumm
 ### Fernseher
 
 - **Die Fernbedienung bleibt ansprechbar.** In 3.7.0 kam auf Android TV 14 nach dem ersten Druck auf ↓ keine Taste mehr an, bis man zufällig ↑ drückte. Schuld war ein Zusatzpaket für die Wischgeste „Systemlautstärke", das nur das Handy braucht.
+- Nach der Home-Taste und zurück in die App blendete Android die Bildschirmtastatur ein, und die schluckte jeden Tastendruck. Sie bleibt jetzt weg, bis man ein Textfeld öffnet.
 - Am LAN-Kabel findet der Fernseher den Server sofort. Bisher kannte die App dort ihr eigenes Netz nicht, suchte über zwei Minuten und fand ihn in ungewöhnlichen Netzen gar nicht.
 - OK auf einem Textfeld öffnet gleich die Bildschirmtastatur. Bisher erschien nur ein Cursor.
 - ← und → spulen auch mehrfach hintereinander, Menüs beginnen beim aktuellen Eintrag.

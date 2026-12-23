@@ -51,8 +51,9 @@ export const zurueck = async () => { sh("input keyevent 4"); await warte(700); }
 export const tastatur = () => (/mInputShown=true/.test(sh("dumpsys input_method")) ? Number(/InputMethod'.*?touchableRegion=\[\d+,(\d+)\]/.exec(sh("dumpsys input"))?.[1] ?? 0) || null : null);
 export async function tastaturZu() { if (tastatur()) { sh("input keyevent 4"); await bis(() => !tastatur(), "die Tastatur geht zu", 8000); await warte(500); } }
 let bildNr = 0;
+const BREITE = process.argv[1].endsWith("android-tv.mjs") ? 640 : 300;
 /** @param {string} [filter] Ausschnitt/Größe nur für die Kopie im Protokoll */
-export function bild(name, filter = "scale=300:-1") {
+export function bild(name, filter = `scale=${BREITE}:-1`) {
   const datei = join(AUS, `${String(++bildNr).padStart(2, "0")}-${name}.png`);
   writeFileSync(datei, adb("exec-out", "screencap -p"));
   if (process.env.BILDER_INS_PROTOKOLL) {

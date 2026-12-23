@@ -88,6 +88,11 @@ module.exports = function withAndroidTv(config, options = { tv: true }) {
       }
       if (tv) activity.$["android:screenOrientation"] = "landscape";
       else delete activity.$["android:screenOrientation"];
+
+      /* Der Anker, der die Fernbedienung empfängt (src/fokus.js), ist ein Textfeld. Kam man
+         über den Startbildschirm in die laufende App zurück, blendete Android dafür die
+         Bildschirmtastatur ein, und die schluckte jeden Tastendruck. */
+      if (tv) activity.$["android:windowSoftInputMode"] = "stateAlwaysHidden|adjustResize";
     }
     return cfg;
   });

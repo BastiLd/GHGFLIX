@@ -78,7 +78,9 @@ Taste, welche Ansicht den Android-Fokus hält.
 - *Kein Netz am LAN-Kabel:* `expo-network` kennt nur die WLAN-Adresse. Die eigenen Adressen
   liefert `playerDevice.localAddresses()`.
 - *Tastatur am Fernseher:* `focus()` öffnet sie nur bei Touch-Bedienung, sonst
-  `playerDevice.showKeyboard()`.
+  `playerDevice.showKeyboard()`. Umgekehrt blendet Android sie bei der Rückkehr in die App
+  von selbst ein, weil der Anker ein Textfeld ist; dagegen steht `stateAlwaysHidden` in
+  `plugins/withAndroidTv.js`.
 
 **Nicht noch einmal untersuchen (schon gemessen, steht in PLAN_STATUS.md):**
 - Die APK ist technisch einwandfrei. „Problem beim Parsen des Pakets" kam vom
