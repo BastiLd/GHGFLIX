@@ -8,9 +8,9 @@
  * Heimnetzes (Fernzugriff) gibt es keinen anderen Weg.
  */
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, ScrollView, Text, View } from "react-native";
-import { FKnopf, FokusReihe } from "./fokus.js";
-import { FFeld, Knopf, QrBild } from "./bausteine.js";
+import { ActivityIndicator, Text, View } from "react-native";
+import { FokusRolle, FKnopf, FokusReihe } from "./fokus.js";
+import { FFeld, Knopf, QrBild, QrNeben } from "./bausteine.js";
 import { C, M, gross, st } from "./stile.js";
 import { Wortmarke } from "./Wortmarke.js";
 import { normAdresse, normUrl, ping, sucheServer } from "./netzsuche.js";
@@ -180,13 +180,26 @@ export function VerbindungsScreen({ conn, aufSpeichern, aufAbbruch }) {
   };
 
   /* ── Anzeige ──────────────────────────────────────────────────────── */
+  const koppelCode = kopplung && <Text style={{ color: C.text, fontSize: gross ? 30 : 22, fontWeight: "900", letterSpacing: 6 }}>{kopplung.code}</Text>;
+  const koppelHilfe = kopplung && (
+    <Text style={[st.gedaempft, { fontSize: M.klein, textAlign: gross ? "left" : "center" }]}>
+      Falls die Kamera nichts erkennt, am Handy diese Adresse öffnen:{"\n"}{kopplung.basis}/koppeln
+    </Text>
+  );
+  const koppelWarten = <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}><ActivityIndicator color={C.red} /><Text style={st.gedaempft}>Warte auf die Bestätigung …</Text></View>;
+  const koppelKnoepfe = kopplung && (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+      <Knopf text="Abbrechen" spalte={0} onPress={() => setZustand("gefunden")} />
+      <Knopf text="Passwort selbst eingeben" spalte={1} onPress={() => { setAdresse(kopplung.basis); setZustand("hand"); }} />
+    </View>
+  );
   const bekannt = bekannterServer(conn, gefunden?.info);
   const brauchtPasswort = !!gefunden?.info?.auth && (!bekannt || neuesPasswort);
   return (
-    <ScrollView
+    <FokusRolle
       keyboardShouldPersistTaps="handled"
       style={{ flex: 1, backgroundColor: C.bg }}
-      contentContainerStyle={{ padding: M.rand, paddingTop: gross ? 70 : 46, alignItems: "center" }}
+      contentContainerStyle={{ padding: M.rand, paddingTop: gross ? 36 : 46, alignItems: "center" }}
     >
       <View style={{ width: "100%", maxWidth: gross ? 760 : 520 }}>
         <View style={{ marginBottom: 10 }}><Wortmarke groesse={gross ? 34 : 28} /></View>
@@ -271,42 +284,36 @@ export function VerbindungsScreen({ conn, aufSpeichern, aufAbbruch }) {
         )}
 
         {/* ── Kopplung mit dem Handy ───────────────────────────────── */}
-        {zustand === "koppeln" && kopplung && (
+        {zustand === "koppeln" && kopplung && (gross ? (
+          <View style={st.karte}>
+            <FokusReihe zeile={0}>
+              <QrNeben text={kopplung.url} groesse={300} knoepfe={koppelKnoepfe}>
+                <Text style={st.h2}>Mit dem Handy verbinden</Text>
+                <Text style={st.gedaempft}>Scanne den Code mit der Handy-Kamera. Dort einmal das Server-Passwort eingeben — fertig.</Text>
+                {koppelCode}
+                {koppelHilfe}
+                {koppelWarten}
+              </QrNeben>
+            </FokusReihe>
+          </View>
+        ) : (
           <View style={[st.karte, { alignItems: "center" }]}>
             <Text style={[st.h2, { marginBottom: 6 }]}>Mit dem Handy verbinden</Text>
             <Text style={[st.gedaempft, { marginBottom: 18, textAlign: "center" }]}>
               Scanne den Code mit der Handy-Kamera.{"\n"}
               Dort einmal das Server-Passwort eingeben — fertig.
             </Text>
-
             <QrBild text={kopplung.url} />
-
-            <Text style={{
-              color: C.text, fontSize: gross ? 30 : 22, fontWeight: "900",
-              letterSpacing: 6, marginTop: 18,
-            }}>
-              {kopplung.code}
-            </Text>
-            <Text style={[st.gedaempft, { fontSize: M.klein, marginTop: 4, textAlign: "center" }]}>
-              Falls die Kamera nichts erkennt, am Handy diese Adresse öffnen:{"\n"}
-              {kopplung.basis}/koppeln
-            </Text>
-
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 18 }}>
-              <ActivityIndicator color={C.red} />
-              <Text style={st.gedaempft}>Warte auf die Bestätigung …</Text>
-            </View>
-
             <View style={{ height: 18 }} />
-            <FokusReihe zeile={0}>
-              <View style={{ flexDirection: "row", gap: 10 }}>
-                <Knopf text="Abbrechen" spalte={0} onPress={() => setZustand("gefunden")} />
-                <Knopf text="Passwort selbst eingeben" spalte={1}
-                       onPress={() => { setAdresse(kopplung.basis); setZustand("hand"); }} />
-              </View>
-            </FokusReihe>
+            {koppelCode}
+            <View style={{ height: 4 }} />
+            {koppelHilfe}
+            <View style={{ height: 18 }} />
+            {koppelWarten}
+            <View style={{ height: 18 }} />
+            <FokusReihe zeile={0}>{koppelKnoepfe}</FokusReihe>
           </View>
-        )}
+        ))}
 
         {/* ── Von Hand ─────────────────────────────────────────────── */}
         {zustand === "hand" && (
@@ -383,6 +390,6 @@ export function VerbindungsScreen({ conn, aufSpeichern, aufAbbruch }) {
           Tipp: Der Server muss im selben WLAN laufen wie dieses Gerät.
         </Text>
       </View>
-    </ScrollView>
+    </FokusRolle>
   );
 }

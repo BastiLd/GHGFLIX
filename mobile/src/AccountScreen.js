@@ -1,8 +1,8 @@
 /** Persönliche Anmeldung: Anmelden, Account erstellen, Serverbesitzer einrichten. */
 import React, { useEffect, useState } from "react";
-import { BackHandler, ScrollView, Text, View } from "react-native";
+import { BackHandler, Text, View } from "react-native";
 import { FFeld, Knopf } from "./bausteine.js";
-import { FokusReihe } from "./fokus.js";
+import { FokusRolle, FokusReihe } from "./fokus.js";
 import { GoogleLogin } from "./GoogleLogin.js";
 import { C, M, st } from "./stile.js";
 
@@ -54,9 +54,9 @@ export function AccountScreen({ api, onSession, onZutritt, onServer }) {
   const oeffnen = () => ausfuehren(async () => { await onZutritt(serverPassword); setServerPassword(""); });
 
   const seite = (inhalt) => (
-    <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: M.rand, alignItems: "center" }} keyboardShouldPersistTaps="handled">
+    <FokusRolle style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ padding: M.rand, alignItems: "center" }} keyboardShouldPersistTaps="handled">
       <View style={{ width: "100%", maxWidth: 520, gap: 12 }}>{inhalt}</View>
-    </ScrollView>
+    </FokusRolle>
   );
   const meldung = !!error && <Text accessibilityRole="alert" style={{ color: C.redHell, fontSize: M.kachelTitel + 1 }}>{error}</Text>;
 

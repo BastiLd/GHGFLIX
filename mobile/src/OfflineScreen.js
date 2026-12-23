@@ -9,8 +9,8 @@
  * gesucht und an seiner festen Kennung wiedererkannt.
  */
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, ScrollView, Text, View } from "react-native";
-import { FokusReihe } from "./fokus.js";
+import { ActivityIndicator, AppState, Text, View } from "react-native";
+import { FokusRolle, FokusReihe } from "./fokus.js";
 import { Knopf } from "./bausteine.js";
 import { Wortmarke } from "./Wortmarke.js";
 import { sucheServer } from "./netzsuche.js";
@@ -52,7 +52,7 @@ export function OfflineScreen({ conn, hinweis, aufVersuch, aufGefunden, aufAdres
   }, []);
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ flexGrow: 1, padding: M.rand, alignItems: "center", justifyContent: "center" }}>
+    <FokusRolle style={{ flex: 1, backgroundColor: C.bg }} contentContainerStyle={{ flexGrow: 1, padding: M.rand, alignItems: "center", justifyContent: "center" }}>
       <View style={{ width: "100%", maxWidth: gross ? 640 : 460, gap: 16 }}>
         <Wortmarke groesse={gross ? 34 : 28} />
         <View style={[st.karte, { gap: 12 }]}>
@@ -73,6 +73,6 @@ export function OfflineScreen({ conn, hinweis, aufVersuch, aufGefunden, aufAdres
         </View>
         <Text style={[st.gedaempft, { fontSize: M.klein, textAlign: "center" }]}>Ist das {gross ? "Gerät" : "Handy"} im richtigen WLAN? Läuft der Server?</Text>
       </View>
-    </ScrollView>
+    </FokusRolle>
   );
 }

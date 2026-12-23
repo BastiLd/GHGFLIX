@@ -63,9 +63,15 @@ export function installFixtures() {
       return new Response(new Uint8Array(kb * 1024));
     }
     let data;
-    if (p === "/api/ping") data = { app: "ghgflix-server", version: "2.8.0", auth: false, accounts:true, id:"preview", server_id: "preview" };
+    if (p === "/api/ping") data = { app: "ghgflix-server", version: "2.8.0", auth: schalter.has("passwort"), accounts:true, id:"preview", server_id: "preview" };
+    // Kopplung und Google-Anmeldung zeigen am Fernseher einen QR-Code und warten dann auf das Handy
+    else if (p === "/api/pair/start") data = { code: "K7M4XP", abholToken: "x".repeat(64) };
+    else if (p === "/api/pair/check") data = { status: "offen" };
+    else if (p === "/api/accounts/google/start") data = { url: `${location.origin}/api/accounts/google/begin?flow=${"f".repeat(64)}`, id: "g1" };
+    else if (p === "/api/accounts/google/check") data = { state: "pending" };
+    else if (p === "/api/accounts/me" && schalter.has("abgemeldet")) return new Response(JSON.stringify({ error: "Bitte anmelden.", code: "account_required" }), { status: 401 });
     else if(p==='/api/accounts/me')data={account:{id:1,email:'preview@example.test',isAdmin:true},profile:{id:1,name:'Alex',avatar:null,is_child:0,max_age:12}};
-    else if(p==='/api/accounts/status')data={required:true,setupNeeded:false,registration:true};
+    else if(p==='/api/accounts/status')data={required:true,setupNeeded:false,registration:true,google:schalter.has("abgemeldet")};
     else if(p==='/api/accounts/select-profile')data={id:body.id,name:body.id===1?'Alex':'Familie',avatar:null,is_child:0,max_age:12};
     else if (p === "/api/library") data = library;
     else if (p === "/api/profiles") data = [{ id: 1, name: "Alex", color: "#e50914" }, { id: 2, name: "Familie", color: "#477cc2" }];

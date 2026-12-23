@@ -50,13 +50,15 @@ import * as ReactNative from "react-native";
 import { erzeugeFokusKern } from "./fokus-kern.js";
 import { erzeugeTastenSteuerung } from "./fernbedienung.js";
 
-const { AppState, BackHandler, DeviceEventEmitter, Platform, Pressable, TextInput, View } = ReactNative;
+const { AppState, BackHandler, DeviceEventEmitter, Platform, Pressable, ScrollView, TextInput, View } = ReactNative;
 /** Eine Taste, einmal neu zeichnen — wie bei einer Berührung. Sonst zeichnet React nach jeder
  *  einzelnen Änderung, mitten in der Verarbeitung. (Im Browser bündelt React von selbst.) */
 const gebuendelt = ReactNative.unstable_batchedUpdates ?? ((fn) => fn());
 
 const Ctx = createContext(null);
 const OverlayCtx = createContext(null);
+/** Der Rollbereich, in dem eine Reihe liegt (FokusRolle): { liste, y } */
+const RollCtx = createContext(null);
 /** Zeilennummer wird von <FokusReihe> an die Kinder durchgereicht. */
 const ReiheCtx = createContext({ bereich: "inhalt", zeile: 0, scrollZuSpalte: null });
 
@@ -135,16 +137,17 @@ export function FokusProvider({ children, aktiv = true }) {
     kern, tastenHoerer, tastenVorher, ankerHolen, aktiv, feld,
     setzeScrollRef: (r) => { if (scrollRef.current !== r) scrollY.current = 0; scrollRef.current = r; },
     merkeScrollY: (y) => { scrollY.current = y; },
-    sichtbarMachen: (ref) => {
-      const liste = scrollRef.current;
+    sichtbarMachen: (ref, rolle) => {
+      const liste = rolle ? rolle.liste : scrollRef.current;
       if (!liste || !ref?.measureInWindow) return;
       requestAnimationFrame(() => {
         ref.measureInWindow((_x, y, _w, h) => {
           liste.measureInWindow?.((_sx, sy, _sw, sh) => {
-            const rand = 64;
+            const rand = Math.min(64, sh * 0.15);   // in Dialogen ist wenig Platz
             if (h > sh - rand * 2 || y < sy + rand || y + h > sy + sh - rand) {
-              const ziel = Math.max(0, scrollY.current + y - sy - rand);
-              liste.scrollTo?.({ y: ziel, animated: true });
+              const oben = (rolle ? rolle.y : scrollY.current) + y - sy;
+              // Wäre die Zeile auch ganz oben zu sehen, dann gleich bis zur Überschrift hinauf
+              liste.scrollTo?.({ y: oben + h <= sh - rand ? 0 : Math.max(0, oben - rand), animated: true });
             }
           });
         });
@@ -288,7 +291,8 @@ export function FokusReihe({ zeile, bereich = "inhalt", listeRef, children, onLa
     }
   }, [listeRef]);
 
-  const sichtbarMachen = useCallback(() => sys?.sichtbarMachen?.(ref.current), [sys]);
+  const rolle = useContext(RollCtx);
+  const sichtbarMachen = useCallback(() => sys?.sichtbarMachen?.(ref.current, rolle), [sys, rolle]);
   const wert = useMemo(() => ({ bereich, zeile, scrollZuSpalte, sichtbarMachen }), [bereich, zeile, scrollZuSpalte, sichtbarMachen]);
 
   return (
@@ -305,6 +309,22 @@ export function FokusReihe({ zeile, bereich = "inhalt", listeRef, children, onLa
         {children}
       </View>
     </ReiheCtx.Provider>
+  );
+}
+
+/* ════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * ScrollView, die mit der Auswahl mitrollt. Pflicht für alles, was höher sein kann als ein
+ * Fernseher (540 Punkte): Eine gewöhnliche ScrollView weiß nichts von der Fernbedienung, und
+ * die Auswahl wandert unten aus dem Bild. Die Hauptseiten nehmen <Seite> (bausteine.js).
+ */
+export function FokusRolle({ children, ...rest }) {
+  const rolle = useRef({ liste: null, y: 0 }).current;
+  return (
+    <RollCtx.Provider value={rolle}>
+      <ScrollView {...rest} ref={(r) => { rolle.liste = r; }} onScroll={(e) => { rolle.y = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16}>{children}</ScrollView>
+    </RollCtx.Provider>
   );
 }
 

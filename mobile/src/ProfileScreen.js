@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {BackHandler,Image,ScrollView,Text,View} from 'react-native';
-import {FKnopf,FokusReihe} from './fokus.js';
-import {FFeld,Knopf,Laden,QrBild} from './bausteine.js';
+import {BackHandler,Image,Text,View} from 'react-native';
+import {FokusRolle,FKnopf,FokusReihe} from './fokus.js';
+import {FFeld,Knopf,Laden,QrNeben} from './bausteine.js';
 import {C,M,istTV,st} from './stile.js';
 export function ProfilSeite({api,base='',account,activeProfile,aufWahl,aufZurueck,aufAbmelden,onSession,onRefresh}){
   const [liste,setListe]=useState(null),[edit,setEdit]=useState(null),[unlock,setUnlock]=useState(null),[name,setName]=useState(''),[avatar,setAvatar]=useState(null);
@@ -34,7 +34,8 @@ export function ProfilSeite({api,base='',account,activeProfile,aufWahl,aufZuruec
   const zurueckRef=useRef(null);zurueckRef.current=formular;
   useEffect(()=>{if(!formular)return;const ab=BackHandler.addEventListener('hardwareBackPress',()=>{zurueckRef.current?.();return true;});return()=>ab.remove();},[!!formular]);
   if(!liste&&!fehler)return <Laden/>;
-  return <ScrollView style={{flex:1,backgroundColor:C.bg}} contentContainerStyle={{padding:M.rand,paddingTop:28}} keyboardShouldPersistTaps="handled"><View style={{maxWidth:850,gap:14}}>
+  const knoepfe=!!edit&&<View style={{flexDirection:'row',gap:12,flexWrap:'wrap'}}><Knopf spalte={0} text={busy?'Speichert …':'Speichern'} haupt onPress={save}/><Knopf spalte={1} text="Zurück" onPress={()=>setEdit(null)}/>{!!edit.id&&liste?.length>1&&<Knopf spalte={2} text="Profil löschen" onPress={()=>setDeleting(true)}/>}</View>;
+  return <FokusRolle style={{flex:1,backgroundColor:C.bg}} contentContainerStyle={{padding:M.rand,paddingTop:28}} keyboardShouldPersistTaps="handled"><View style={{maxWidth:850,gap:14}}>
     <Text style={st.h1}>{unlock?'Profil öffnen':accountEdit?claim?'Serverbesitzer werden':'Account-Passwort ändern':edit?edit.id?'Profil bearbeiten':'Neues Profil':activeProfile?'Account & Profile':'Wer schaut?'}</Text><Text style={st.gedaempft}>{account?.email||'Deine Profile, Bilder und Wiedergabestände'}</Text>
     {!!fehler&&<Text accessibilityRole="alert" style={{color:C.redHell}}>{fehler}</Text>}
     {unlock?<>
@@ -53,9 +54,10 @@ export function ProfilSeite({api,base='',account,activeProfile,aufWahl,aufZuruec
       <FokusReihe zeile={3}><FFeld spalte={0} accessibilityLabel="Profil-PIN" wert={pin} aufWert={v=>{setPin(v.replace(/[^0-9]/g,''));setPinChanged(true);}} platzhalter={edit.has_pin?'Neue PIN (leer: bisherige bleibt)':'Optionale PIN, sechs Ziffern'} secureTextEntry keyboardType="number-pad" maxLength={6}/></FokusReihe>
       {!!edit.has_pin&&<FokusReihe zeile={4}><Knopf spalte={0} text={pinChanged&&!pin?'PIN wird entfernt':'PIN entfernen'} onPress={()=>{setPin('');setPinChanged(true);}}/></FokusReihe>}
       <FokusReihe zeile={5}><FFeld spalte={0} accessibilityLabel="Account-Passwort zur Bestätigung" wert={password} aufWert={setPassword} platzhalter="Account-Passwort zur Bestätigung" secureTextEntry maxLength={128}/></FokusReihe>
-      <FokusReihe zeile={6}><View style={{flexDirection:'row',gap:12,flexWrap:'wrap'}}><Knopf spalte={0} text={busy?'Speichert …':'Speichern'} haupt onPress={save}/><Knopf spalte={1} text="Zurück" onPress={()=>setEdit(null)}/>{!!edit.id&&liste?.length>1&&<Knopf spalte={2} text="Profil löschen" onPress={()=>setDeleting(true)}/>}</View></FokusReihe>
+      <FokusReihe zeile={6}>{istTV&&!!edit.id
+        ?<QrNeben text={base.replace(/\/$/,'')+'/#/profiles?edit='+edit.id} groesse={220} knoepfe={knoepfe}><Text style={st.h2}>Profilbild am Handy ändern</Text><Text style={st.gedaempft}>Scannen, in der WebApp mit deinem Account anmelden und das Bild auswählen.</Text></QrNeben>
+        :knoepfe}</FokusReihe>
       {deleting&&<><Text style={{color:C.red}}>Profil „{edit.name}“ mit Fortschritt und Merkliste dauerhaft löschen?</Text><FokusReihe zeile={7}><Knopf spalte={0} text="Endgültig löschen" onPress={()=>run(async()=>{await api('/api/profiles/'+edit.id,{method:'DELETE',body:{password}});await load();setEdit(null);})}/></FokusReihe></>}
-      {istTV&&<View style={{gap:10,alignItems:'flex-start'}}><Text style={st.h2}>Profilbild am Handy ändern</Text><QrBild text={base.replace(/\/$/,'')+'/#/profiles?edit='+edit.id}/><Text style={st.gedaempft}>In der WebApp mit deinem Account anmelden und das Bild auswählen.</Text></View>}
     </>:<>
       <Text style={st.h2}>Deine Profile</Text>
       <Text style={st.gedaempft}>Bild wählen zum Wechseln. Unter „Bearbeiten“ findest du Profilbild, Name, Kinderfreigaben und sechsstellige PIN.</Text>
@@ -69,5 +71,5 @@ export function ProfilSeite({api,base='',account,activeProfile,aufWahl,aufZuruec
       {canClaim&&<FokusReihe zeile={4}><Knopf spalte={0} text="Vorhandene Profile übernehmen" onPress={()=>{setClaim(true);setAccountEdit(true);setPassword('');setOwnerKey('');setFehler('');}}/></FokusReihe>}
       {!!aufZurueck&&<FokusReihe zeile={5}><Knopf text="Zurück" spalte={0} onPress={aufZurueck}/></FokusReihe>}
     </>}
-  </View></ScrollView>;
+  </View></FokusRolle>;
 }

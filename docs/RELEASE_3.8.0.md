@@ -46,6 +46,8 @@ Alle Pakete tragen Version **3.8.0**, Android **Versionscode 25**, iOS-Buildnumm
 - Nach der Home-Taste und zurück in die App blendete Android die Bildschirmtastatur ein, und die schluckte jeden Tastendruck. Sie bleibt jetzt weg, bis man ein Textfeld öffnet.
 - Am LAN-Kabel findet der Fernseher den Server sofort. Bisher kannte die App dort ihr eigenes Netz nicht, suchte über zwei Minuten und fand ihn in ungewöhnlichen Netzen gar nicht.
 - OK auf einem Textfeld öffnet gleich die Bildschirmtastatur. Bisher erschien nur ein Cursor.
+- **Der QR-Code zum Anmelden passt auf den Schirm.** Er war unten abgeschnitten und ließ sich nicht scannen. Code, Erklärung und Knöpfe stehen jetzt nebeneinander, auch bei Google-Anmeldung, Profilbild und Kanälen.
+- Anmeldung, Registrierung, Profile und die Untertitel-Einstellungen im Player rollen mit der Auswahl mit. Bisher verschwand sie unten aus dem Bild.
 - In der Pause bleibt die Bedienleiste stehen. Bisher verschwand sie nach fünf Sekunden, und nichts zeigte mehr an, dass der Film angehalten ist.
 - ← und → spulen auch mehrfach hintereinander, Menüs beginnen beim aktuellen Eintrag.
 

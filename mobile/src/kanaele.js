@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, Image, Linking, ScrollView, Text, View } from "react-native";
-import { FFeld, QrBild } from "./bausteine.js";
+import { FFeld, Knopf, QrNeben } from "./bausteine.js";
 import { FKnopf, FokusReihe, useFokusSystem } from "./fokus.js";
 import { kanalbildWaehlen } from "./kanalbild.js";
 import { NativePushSettings } from "./native-push.js";
@@ -107,6 +107,10 @@ export function KanaeleSeite({ api, onChange, serverId }) {
   let row = 0;
   const action = (text, fn, options = {}) => <Aktion key={options.id ?? text} text={text} row={row++}
     disabled={busy} onPress={fn} {...options} />;
+  // Am Fernseher mit QR-Code in derselben Reihe, sonst rollt man an ihm vorbei
+  const beitragOeffnen = (fn) => istTV && webAdresse(route.item.url)
+    ? <FokusReihe zeile={row++}><QrNeben text={webAdresse(route.item.url)} groesse={180} knoepfe={<Knopf spalte={0} text="Beitrag öffnen" onPress={() => !busy && fn()} />}><Text style={st.gedaempft}>Hier öffnen oder mit dem Handy scannen und dort ansehen.</Text></QrNeben></FokusReihe>
+    : action("Beitrag öffnen", fn);
   const posts = (target) => { setSearch(""); setQuery(""); setFormat(""); setTab(""); setLimit(40); open({ kind: "posts", ...target }); };
 
   return <ScrollView key={route.kind + (route.feedId ?? route.groupId ?? "")} ref={(r) => { scrollRef.current = r; sys?.setzeScrollRef?.(r); }}
@@ -169,13 +173,12 @@ export function KanaeleSeite({ api, onChange, serverId }) {
       {route.item.bild && <Image source={{ uri: route.item.bild }} style={{ width: "100%", maxWidth: 640, aspectRatio: 16 / 9 }} resizeMode="contain" />}
       <Text style={st.gedaempft}>{beitragsFormat(route.item) === "unknown" ? "Format nicht eindeutig erkannt" : FORMATE.find(([id]) => id === beitragsFormat(route.item))?.[1]}</Text>
       <Text style={st.fliess}>{route.item.beschreibung}</Text>
-      {action("Beitrag öffnen", () => run(async () => {
+      {beitragOeffnen(() => run(async () => {
         const url = webAdresse(route.item.url);
         if (!url) throw new Error("Dieser Beitrag hat keine gültige Webadresse.");
         await Linking.openURL(url);
         await call("feed_mark_read", { ids: [route.item.id] });
       }, () => setNotice("Beitrag in der passenden App geöffnet.")))}
-      {istTV && webAdresse(route.item.url) && <><Text style={st.gedaempft}>Alternativ auf dem Handy öffnen:</Text><QrBild text={webAdresse(route.item.url)} groesse={180} /></>}
       {action(route.item.gemerkt ? "Nicht mehr merken" : "Für später merken", () => run(() => call("feed_saved", { id: route.item.id, on: !route.item.gemerkt }), () => setHistory((h) => [...h.slice(0, -1), { ...route, item: { ...route.item, gemerkt: !route.item.gemerkt } }])))}
       {action(route.item.gesehen ? "Als ungesehen markieren" : "Als gesehen markieren", () => run(() => call("feed_watched", { id: route.item.id, on: !route.item.gesehen }), () => setHistory((h) => [...h.slice(0, -1), { ...route, item: { ...route.item, gesehen: !route.item.gesehen } }])))}
       {action("Format festlegen", () => open({ kind: "postFormat", item: route.item }))}

@@ -62,6 +62,12 @@ export function bild(name, filter = `scale=${BREITE}:-1`) {
   }
 }
 
+/** Stehen oben Uhr und Symbole von Android? Im Player gehört der ganze Schirm dem Film. */
+export function uhrZuSehen() {
+  const grau = execFileSync("ffmpeg", ["-loglevel", "error", "-i", "-", "-vf", "crop=170:70:30:30,format=gray", "-f", "rawvideo", "-"], { input: adb("exec-out", "screencap -p"), maxBuffer: 1 << 26 });
+  return grau.some((h) => h > 180);
+}
+
 /* ── Ton ── */
 /** Der stärkste Ton der nächsten `ms` in Hertz. Der Emulator schreibt seinen Ton dafür in eine
  *  Datei (`-audio wav`, EMULATOR_TON): 16 bit, stereo, 44,1 kHz. null = nichts aufgenommen. */

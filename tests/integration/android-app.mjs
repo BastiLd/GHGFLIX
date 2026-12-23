@@ -3,7 +3,7 @@
  *    node tests/integration/android-app.mjs pfad/zur.apk */
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { KONTO, adb, bild, bis, frage, geraetNeuStarten, keinAbsturz, knoten, letzteMessung, nurEmulator, ok, protokoll, raeumeAuf, richteKontoEin, sh, sieht, stand, starteServer, stoppeServer, suche, tastatur, tastaturZu, tonhoehe, warte, zurueck } from "./android-hilfe.mjs";
+import { KONTO, adb, bild, bis, frage, geraetNeuStarten, keinAbsturz, knoten, letzteMessung, nurEmulator, ok, protokoll, raeumeAuf, richteKontoEin, sh, sieht, stand, starteServer, stoppeServer, suche, tastatur, tastaturZu, tonhoehe, uhrZuSehen, warte, zurueck } from "./android-hilfe.mjs";
 
 const APK = process.argv[2], PAKET = "com.bastild.ghgflix", PORT = 8484;   // 8484: Nur dort sucht die App von selbst
 const BILD_UND_TEXT = "crop=1080:1330:0:880,scale=600:-1";   // hochkant stehen Untertitel unter dem Bild
@@ -71,9 +71,21 @@ try {
     await reiter("Suche"); await schreibe(0, "test"); await sieht(/^Testserie/); bild("suche"); await tastaturZu(); leiste = await leistenLage(); bild("suche-ohne-tastatur"); ok("Suche mit offener Tastatur");
   }, true);
 
+  await abschnitt("Ton: Halten für doppelte Geschwindigkeit", async () => {
+    sh("cmd media_session volume --stream 3 --set 15"); await spieleFilm(); const normal = await tonhoehe();
+    if (normal === null) { console.log(`  – Ton nicht aufgenommen, nicht geprüft (${letzteMessung})`); return; }
+    assert.ok(Math.abs(normal - 440) <= 15, `Der Testton liegt bei 1× auf ${normal} statt 440 Hz`);
+    // Mit der Originaldatei: Umwandeln in doppelter Geschwindigkeit schafft der geteilte Rechner nicht
+    const halten = async (name) => { const finger = spawn("adb", ["shell", "input swipe 800 620 800 620 6500"]); await warte(2200); bild(name); const hz = await tonhoehe(2500); console.log(`    ${name}: ${letzteMessung}`); await new Promise((r) => finger.once("exit", r)); await warte(500); return hz; };
+    const schalten = async () => { sh("input keyevent 3"); await warte(1500); await oeffne(); await tippe("Optionen"); await tippe(/^Geschwindigkeit/); await tippe("Tonhöhe beibehalten"); await zurueck(); await zurueck(); await tippe("Abspielen"); await warte(2500); };
+    const mit = await halten("halten"); await schalten(); const ohne = await halten("halten-ohne-ausgleich"); await schalten();   // Gegenprobe: ohne Ausgleich muss er doppelt so hoch sein
+    assert.ok(mit !== null && Math.abs(mit - 440) <= 25, `Beim Halten klingt der 440-Hz-Ton mit ${mit} Hz`); assert.ok(ohne > 800, `Gegenprobe ohne Ausgleich: ${ohne} Hz`);
+    ok(`Halten für 2×: Der 440-Hz-Ton bleibt bei ${mit} Hz. Mit ausgeschaltetem Schalter, also wie früher: ${ohne} Hz`);
+  });
+
   await abschnitt("Wiedergabe und Qualität", async () => {
-    await tippe(/^Film\b/); await tippe(/^(Abspielen|Ansehen|Starten|Fortsetzen)/); await warte(4000); bild("player");
-    const vorher = await bis(async () => { const s = await stand("movie", 1); return s.position > 8 && s.position; }, "der Film läuft und meldet seinen Stand"); ok(`Film läuft (${vorher.toFixed(0)} s)`);
+    const start = await stelle(); await tippe(/^Film\b/); await tippe(/^(Abspielen|Ansehen|Starten|Fortsetzen)/); await warte(4000); bild("player");
+    const vorher = await bis(async () => { const p = await stelle(); return p > start + 8 && p; }, "der Film läuft und meldet seinen Stand"); ok(`Film läuft (${vorher.toFixed(0)} s)`);
     sh("input keyevent 3"); await warte(2500); const beimVerlassen = (await stand("movie", 1)).position; await warte(6000);
     assert.ok((await stand("movie", 1)).position - beimVerlassen < 2, "Nach dem Verlassen der App lief der Film weiter"); ok("Beim Verlassen der App hält der Film an");
     await oeffne(); await sieht(/^Qualität/, 20000); bild("angehalten");
@@ -85,17 +97,6 @@ try {
     // Über 30 Sekunden: Erst dann erscheint der Film unter „Weiterschauen"
     await bis(async () => (await stand("movie", 1)).position > Math.max(35, beimVerlassen + 8), "läuft in 360p weiter"); const danach = (await stand("movie", 1)).position; assert.ok(danach < beimVerlassen + 60, `Sprung von ${beimVerlassen} auf ${danach}`); bild("360p"); bild("360p-untertitel", BILD_UND_TEXT); ok("… und läuft an derselben Stelle weiter");
     await zurueck(); await sieht(/Angesehen bis/); bild("detail"); await zurueck(); await sieht("Neu hinzugefügt");
-  });
-
-  await abschnitt("Ton: Halten für doppelte Geschwindigkeit", async () => {
-    sh("cmd media_session volume --stream 3 --set 15"); await spieleFilm(); const normal = await tonhoehe();
-    if (normal === null) { console.log(`  – Ton nicht aufgenommen, nicht geprüft (${letzteMessung})`); return; }
-    assert.ok(Math.abs(normal - 440) <= 15, `Der Testton liegt bei 1× auf ${normal} statt 440 Hz`);
-    const halten = async () => { const finger = spawn("adb", ["shell", "input swipe 800 620 800 620 6500"]); await warte(2500); const hz = await tonhoehe(3000); await new Promise((r) => finger.once("exit", r)); return hz; };
-    const schalten = async () => { sh("input keyevent 3"); await warte(1500); await oeffne(); await tippe("Optionen"); await tippe(/^Geschwindigkeit/); await tippe("Tonhöhe beibehalten"); await zurueck(); await zurueck(); await tippe("Abspielen"); await warte(2500); };
-    const mit = await halten(); await schalten(); const ohne = await halten(); await schalten();   // Gegenprobe: ohne Ausgleich muss er doppelt so hoch sein
-    assert.ok(mit !== null && Math.abs(mit - 440) <= 25, `Beim Halten klingt der 440-Hz-Ton mit ${mit} Hz`); assert.ok(ohne > 800, `Gegenprobe ohne Ausgleich: ${ohne} Hz`);
-    ok(`Halten für 2×: Der 440-Hz-Ton bleibt bei ${mit} Hz. Mit ausgeschaltetem Schalter, also wie früher: ${ohne} Hz`);
   });
 
   await abschnitt("Untertitel: Schriften des Geräts, Farbwähler", async () => {
@@ -132,6 +133,7 @@ try {
     try {
       sh(`cmd overlay enable --user 0 ${LOCH}`); sh("settings put system font_scale 1.3"); await warte(4000); await oeffne(); await sieht("Neu hinzugefügt"); bild("grosse-schrift");
       await tippe(/^Film\b/); await warte(800); bild("grosse-schrift-film"); await tippe(/^(Abspielen|Fortsetzen)/); await warte(4000); sh("input keyevent 3"); await warte(1500); await oeffne(); await sieht("Im Querformat ansehen"); bild("grosse-schrift-player");
+      const ab = Date.now(); await bis(() => !uhrZuSehen(), "Androids Leisten verschwinden nach der Rückkehr in den Player", 25000); console.log(`    Systemleisten weg nach ${Math.round((Date.now() - ab) / 1000)} s`);
       await tippe("Im Querformat ansehen"); await warte(2500); bild("quer", "scale=900:-1"); const quer = knoten(); assert.ok(Math.max(...quer.map((k) => k.x)) > 1100, "Das Bild dreht sich nicht ins Querformat");
       for (const name of ["Wiedergabe verlassen", "Optionen"]) assert.ok(suche(name, quer), `Im Querformat fehlt „${name}"`);
       await zurueck(); await sieht(/^(Abspielen|Fortsetzen)/); await warte(1500); bild("wieder-hoch"); assert.ok(Math.max(...knoten().map((k) => k.x)) < 1080, "Nach dem Player bleibt das Handy im Querformat"); ok("Querformat und zurück, auch mit Aussparung und großer Schrift");

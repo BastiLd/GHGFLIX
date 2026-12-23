@@ -244,6 +244,26 @@ function PosterKachel({ x, img, onPress, onLang, spalte }) {
   );
 }
 
+/**
+ * Fernseher: QR-Code links, Text und Knöpfe daneben. Untereinander passt es nicht auf einen
+ * Schirm mit 540 Punkten Höhe, der Code war unten abgeschnitten und ließ sich nicht scannen.
+ *
+ * Gehört MIT seinem Knopf in eine <FokusReihe>: Die Seite rollt immer nur zur gewählten
+ * Reihe, und unter dem letzten Knopf bekäme man den Code nie zu sehen.
+ * @param {React.ReactNode} knoepfe  unten, auf Höhe der Unterkante des Codes
+ */
+export function QrNeben({ text, groesse = 240, knoepfe, children }) {
+  return (
+    <View style={{ flexDirection: "row", gap: 26 }}>
+      <QrBild text={text} groesse={groesse} />
+      <View style={{ flex: 1, minWidth: 0, justifyContent: "space-between", gap: 12 }}>
+        <View style={{ gap: 10 }}>{children}</View>
+        {knoepfe}
+      </View>
+    </View>
+  );
+}
+
 /** Waagerechte Reihe mit Postern. */
 export function PosterReihe({ zeile, items, img, onPress, onLang }) {
   const listeRef = useRef(null);
@@ -486,7 +506,7 @@ export function QrBild({ text, groesse: wunschGroesse }) {
   }
 
   return (
-    <View style={{
+    <View testID="qr-code" style={{
       width: seite, height: seite, backgroundColor: "#ffffff",
       borderRadius: 8, padding: rand * punkt,
     }}>

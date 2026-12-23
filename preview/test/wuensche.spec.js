@@ -237,3 +237,45 @@ test("TV: „Von vorn“ liegt auf dem Weg nach oben, OK hält trotzdem nur an",
   await taste(page, "Enter");
   await expect.poll(() => stelle(page)).toBeLessThan(6);
 });
+
+/* Ein Fernseher hat 960 × 540 Layoutpunkte. Der Code zum Koppeln stand unten heraus und ließ
+   sich nicht scannen; andere lagen unter dem letzten Knopf, wohin keine Fernbedienung kommt. */
+test("TV: QR-Codes liegen ganz auf dem Schirm, samt dem Knopf daneben", async ({ page }) => {
+  const auswahl = page.getByTestId("tv-focus"), code = page.getByTestId("qr-code");
+  const bis = async (muster, richtung, mal = 30) => { for (let i = 0; i < mal && !muster.test((await auswahl.getAttribute("aria-label", { timeout: 500 }).catch(() => "")) || await auswahl.innerText({ timeout: 500 }).catch(() => "")); i++) await taste(page, richtung); };
+  const ganzZuSehen = async (was) => { await expect(async () => { for (const e of [code, auswahl]) { const b = await e.boundingBox(); expect(b, was).not.toBeNull(); expect(b.y, was).toBeGreaterThanOrEqual(0); expect(b.y + b.height, was).toBeLessThanOrEqual(540); } }).toPass({ timeout: 3000 }); };
+  await page.setViewportSize({ width: 960, height: 540 });
+
+  await page.goto("/app.html?device=tv&setup=1&passwort=1"); await expect(page.getByText("Server gefunden")).toBeVisible();
+  await bis(/Verbinden/, "ArrowDown", 3); await bis(/Mit Handy verbinden/, "ArrowRight", 3); await taste(page, "Enter");
+  await ganzZuSehen("Kopplung"); await expect(page.getByText("K7M4XP")).toBeInViewport({ ratio: 1 }); await page.screenshot({ path: "evidence/tv-kopplung.png" });
+
+  await page.goto("/app.html?device=tv&abgemeldet=1"); await expect(page.getByText("Mit Google anmelden")).toBeAttached();
+  await bis(/Mit Google anmelden/, "ArrowDown"); await taste(page, "Enter"); await expect(auswahl).toContainText("Abbrechen");   // ohne weiteren Tastendruck
+  await ganzZuSehen("Google-Anmeldung"); await page.screenshot({ path: "evidence/tv-google.png" });
+
+  await start(page, "", { width: 960, height: 540 }, "tv"); await page.getByRole("button", { name: "Account & Profile" }).click();
+  await page.getByText("Alex bearbeiten").click(); await taste(page, "ArrowRight"); await bis(/Speichern/, "ArrowDown", 12);
+  await ganzZuSehen("Profilbild am Handy"); await page.screenshot({ path: "evidence/tv-profilbild.png" });
+});
+
+test("TV: Die Auswahl bleibt auf Formularen im Bild, auch weiter unten", async ({ page }) => {
+  const auswahl = page.getByTestId("tv-focus");
+  await page.setViewportSize({ width: 960, height: 540 });
+  await page.goto("/app.html?device=tv&abgemeldet=1"); await page.getByText("Neuen Account erstellen").click();
+  for (let i = 0; i < 9; i++) await taste(page, "ArrowDown");                 // letzte Zeile des Registrierens
+  await expect(auswahl).toBeInViewport({ ratio: 1 }); await expect(auswahl).toContainText(/Serverzugang|Google/);
+  await page.screenshot({ path: "evidence/tv-registrieren.png" });
+  for (let i = 0; i < 12; i++) await taste(page, "ArrowUp");                  // ganz hinauf: Die Überschrift ist wieder zu sehen
+  await expect(page.getByText(/Mindestens 10 Zeichen/)).toBeInViewport(); await expect(page.getByText(/^Nach dem Serverzugang/)).toBeInViewport({ ratio: 1 });
+});
+
+test("TV: Untertitel-Darstellung im Player rollt mit der Auswahl mit", async ({ page }) => {
+  await start(page, "", { width: 960, height: 540 }, "tv"); const auswahl = page.getByTestId("tv-focus");
+  await expect(async () => { await taste(page, "ArrowRight"); await expect(auswahl).toContainText("Ansehen", { timeout: 300 }); }).toPass(); await taste(page, "Enter");
+  await expect.poll(() => zeit(page)).toBeGreaterThan(.2); await taste(page, "Enter");
+  await page.getByRole("button", { name: "Sprache & Untertitel", exact: true }).click(); await page.getByText("Darstellung", { exact: true }).click();
+  await expect(page.getByText("Untertitel-Darstellung")).toBeVisible();
+  for (let i = 0; i < 16; i++) { await taste(page, "ArrowDown"); await page.waitForTimeout(250); if (await auswahl.count()) await expect(auswahl, `nach ${i + 1}× ↓`).toBeInViewport({ ratio: 0.99 }); }
+  await page.screenshot({ path: "evidence/tv-untertitel-darstellung.png" });
+});

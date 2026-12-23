@@ -81,6 +81,10 @@ Taste, welche Ansicht den Android-Fokus hält.
   `playerDevice.showKeyboard()`. Umgekehrt blendet Android sie bei der Rückkehr in die App
   von selbst ein, weil der Anker ein Textfeld ist; dagegen steht `stateAlwaysHidden` in
   `plugins/withAndroidTv.js`.
+- *Ein Fernseher ist 540 Punkte hoch.* Was höher werden kann, gehört am TV in `FokusRolle`
+  (`fokus.js`) oder `Seite`, sonst rollt es nicht mit. QR-Codes immer mit `QrNeben` und in
+  derselben `FokusReihe` wie ihr Knopf. Vorschau-Tests für den TV mit 960 × 540 schreiben,
+  bei 1280 × 720 fällt so etwas nicht auf.
 - *Anders als im Browser:* Die APK läuft mit der alten Architektur. Dort zeichnet React bei
   Ereignissen außerhalb einer Berührung nach JEDEM `setState` sofort neu, mitten in der
   Funktion. Wer danach noch mit Werten aus der alten Zeichnung rechnet, liegt falsch. Die

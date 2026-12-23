@@ -52,10 +52,10 @@
  * NUR aus diesen gespeichert; jeder direkte Zugriff läuft über safe().
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Dimensions, BackHandler, ScrollView, useWindowDimensions, Platform, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, AppState, Dimensions, BackHandler, useWindowDimensions, Platform, Pressable, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { FKnopf, FokusReihe, useDialog, useFernbedienung, useFernbedienungVorher, useFokusSystem, useFokusElement } from "./fokus.js";
+import { FKnopf, FokusReihe, FokusRolle, useDialog, useFernbedienung, useFernbedienungVorher, useFokusSystem, useFokusElement } from "./fokus.js";
 import { folgenNach, folgenVor } from "./folgen.js";
 import { C, F, M, R, gross, st } from "./stile.js";
 import { Dialog, DialogListe, fmtZeit } from "./bausteine.js";
@@ -1201,9 +1201,9 @@ function PlayerSession({ api, pop, push, base, conn, type, id, title, subtitle, 
       </Dialog>}
       {dialog === "utstil" && <Dialog titel="Untertitel-Darstellung" aufSchliessen={dialogZurueck}>
         <SubtitlePreview value={subtitleStyle}/>
-        <ScrollView style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled"><NativeSubtitleEditor preview={false} value={subtitleStyle} onChange={patch => anpassen({ subtitleStyle: normalizeSubtitle({ ...subtitleStyle, ...patch }) })}/></ScrollView>
+        <FokusRolle style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled"><NativeSubtitleEditor preview={false} value={subtitleStyle} onChange={patch => anpassen({ subtitleStyle: normalizeSubtitle({ ...subtitleStyle, ...patch }) })}/></FokusRolle>
       </Dialog>}
-      {dialog === "gesten" && <Dialog titel="Touch-Gesten" aufSchliessen={dialogZurueck}><ScrollView style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled"><NativePreferenceFields fields={GESTURE_FIELDS} values={gestureSettings} systemVolume={playerDevice.systemVolumeAvailable} onChange={patch => anpassen({ gestures: normalizeGestures({ ...gestureSettings, ...patch }) })}/><Text style={st.gedaempft}>Tippen: Bedienung ein/aus. Links/rechts doppeltippen: zurück/vor. Halten: vorübergehend schneller. Links wischen: Helligkeit; rechts: Lautstärke. Die Handy-Helligkeit wird beim Verlassen wiederhergestellt.</Text></ScrollView></Dialog>}
+      {dialog === "gesten" && <Dialog titel="Touch-Gesten" aufSchliessen={dialogZurueck}><FokusRolle style={{ flexShrink: 1 }} keyboardShouldPersistTaps="handled"><NativePreferenceFields fields={GESTURE_FIELDS} values={gestureSettings} systemVolume={playerDevice.systemVolumeAvailable} onChange={patch => anpassen({ gestures: normalizeGestures({ ...gestureSettings, ...patch }) })}/><Text style={st.gedaempft}>Tippen: Bedienung ein/aus. Links/rechts doppeltippen: zurück/vor. Halten: vorübergehend schneller. Links wischen: Helligkeit; rechts: Lautstärke. Die Handy-Helligkeit wird beim Verlassen wiederhergestellt.</Text></FokusRolle></Dialog>}
 
       {dialog === "tempo" && (
         <Dialog titel="Geschwindigkeit" aufSchliessen={dialogZurueck}>
