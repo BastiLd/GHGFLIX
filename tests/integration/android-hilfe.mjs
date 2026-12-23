@@ -65,16 +65,18 @@ export function bild(name, filter = `scale=${BREITE}:-1`) {
 /* ── Ton ── */
 /** Der stärkste Ton der nächsten `ms` in Hertz. Der Emulator schreibt seinen Ton dafür in eine
  *  Datei (`-audio wav`, EMULATOR_TON): 16 bit, stereo, 44,1 kHz. null = nichts aufgenommen. */
+export let letzteMessung = "";
 export async function tonhoehe(ms = 2500) {
   const groesse = () => { try { return 44 + Math.floor((statSync(process.env.EMULATOR_TON).size - 44) / 4) * 4; } catch { return 44; } };
-  const von = groesse(); await warte(ms); const lang = Math.min(groesse() - von, 44100 * 4); if (lang < 60000) return null;
+  const von = groesse(); await warte(ms); const neu = groesse() - von, lang = Math.min(neu, 44100 * 4); letzteMessung = `${neu} Byte in ${ms} ms`; if (lang < 60000) return null;
   const roh = Buffer.alloc(lang), datei = openSync(process.env.EMULATOR_TON, "r"); readSync(datei, roh, 0, lang, von); closeSync(datei);
   const n = lang / 4, links = Float64Array.from({ length: n }, (_, i) => roh.readInt16LE(i * 4)); let best = 0, hertz = null;
   for (let f = 200; f <= 2000; f += 5) {
     let re = 0, im = 0; for (let i = 0; i < n; i++) { const w = 2 * Math.PI * f * i / 44100; re += links[i] * Math.cos(w); im += links[i] * Math.sin(w); }
     const staerke = re * re + im * im; if (staerke > best) { best = staerke; hertz = f; }
   }
-  return best > (n * 50) ** 2 ? hertz : null;   // Stille ist kein Ton
+  const laut = 2 * Math.sqrt(best) / n; letzteMessung += `, ${hertz} Hz mit Ausschlag ${laut.toFixed(1)} von 32768`;
+  return laut > 8 ? hertz : null;   // Stille ist kein Ton
 }
 
 /* ── Server ── */
