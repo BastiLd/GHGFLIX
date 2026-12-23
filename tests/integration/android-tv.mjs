@@ -56,7 +56,7 @@ try {
   await markiert(/Testserie|Start/, "die erste Kachel"); if (/^Start/.test(auswahl())) await druecke("rechts"); await druecke("rechts"); await markiert(/Film/, "Film"); await druecke("ok");
   await markiert(/Abspielen/, "Abspielen"); bild("tv-detail"); await druecke("ok");
   await bis(async () => (await stand("movie", 1)).position > 8, "der Film läuft"); bild("tv-player"); ok("Film läuft");
-  await druecke("ok"); await warte(3000); const pause = (await stand("movie", 1)).position; await warte(12000); assert.ok((await stand("movie", 1)).position - pause < 2, "OK hält den Film nicht an"); bild("tv-pause"); ok("OK hält an");
+  await druecke("ok"); await warte(3000); const pause = (await stand("movie", 1)).position; await warte(12000); assert.ok((await stand("movie", 1)).position - pause < 2, "OK hält den Film nicht an"); bild("tv-pause"); assert.match(auswahl(), /Abspielen/, "In der Pause ist die Bedienleiste verschwunden"); ok("OK hält an, die Bedienleiste bleibt stehen");
   await druecke("ok"); await warte(7000); await druecke("rechts", "rechts"); await bis(async () => (await stand("movie", 1)).position > pause + 50, "→ → springt eine Minute vor"); bild("tv-gespult"); ok("→ bei ausgeblendeter Leiste spult");
   await warte(7000); await druecke("ok"); await markiert(/Abspielen|Pausieren/, "Abspielen"); await druecke("runter"); await markiert(/^Sprache/, "Sprache & Untertitel"); await druecke("rechts"); await markiert(/^Qualität/, "Qualität");
   await druecke("ok"); await markiert(/^Automatisch/, "Automatisch"); await druecke("runter", "runter", "runter"); await markiert(/^360p/, "360p"); bild("tv-qualitaet"); const vorWechsel = (await stand("movie", 1)).position; await druecke("ok");

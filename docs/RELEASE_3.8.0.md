@@ -46,6 +46,7 @@ Alle Pakete tragen Version **3.8.0**, Android **Versionscode 25**, iOS-Buildnumm
 - Nach der Home-Taste und zurück in die App blendete Android die Bildschirmtastatur ein, und die schluckte jeden Tastendruck. Sie bleibt jetzt weg, bis man ein Textfeld öffnet.
 - Am LAN-Kabel findet der Fernseher den Server sofort. Bisher kannte die App dort ihr eigenes Netz nicht, suchte über zwei Minuten und fand ihn in ungewöhnlichen Netzen gar nicht.
 - OK auf einem Textfeld öffnet gleich die Bildschirmtastatur. Bisher erschien nur ein Cursor.
+- In der Pause bleibt die Bedienleiste stehen. Bisher verschwand sie nach fünf Sekunden, und nichts zeigte mehr an, dass der Film angehalten ist.
 - ← und → spulen auch mehrfach hintereinander, Menüs beginnen beim aktuellen Eintrag.
 
 ## Browser und Windows
@@ -78,9 +79,19 @@ Alle Pakete tragen Version **3.8.0**, Android **Versionscode 25**, iOS-Buildnumm
 
 ## Geprüft
 
-Automatische Tests für Server, Handy, TV, Web und Windows-Kern, dazu Bedienungstests im echten Browser für Handy (hoch und quer), TV und Desktop sowie Wiedergabe mit echtem Server und echten Dateien. Die Windows-Wiedergabe lief mit echtem mpv (0.37 und 0.41) gegen einen echten Server, auch mit mitten im Film abgeschaltetem Server. Alle neuen Prüfungen laufen auf GitHub bei jedem Push.
+Automatische Tests für Server, Handy, TV, Web und Windows-Kern, dazu Bedienungstests im echten Browser für Handy (hoch und quer), TV und Desktop sowie Wiedergabe mit echtem Server und echten Dateien. Die Windows-Wiedergabe lief mit echtem mpv (0.37 und 0.41) gegen einen echten Server, auch mit mitten im Film abgeschaltetem Server.
 
-**Nicht geprüft:** ein echtes Android-Handy, ein echter Fernseher, iPhone/iPad und eine laufende Windows-Installation. Der Android-Zusatzbaustein (Schriften, Vollbild, Kopfhörer, Tonformate) wurde gegen die echten Android- und Expo-Schnittstellen übersetzt, lief aber noch auf keinem Gerät.
+**Die fertigen APKs laufen in Emulatoren gegen einen echten Server** (Android 14 als Handy, Android TV 14 nur mit der Fernbedienung):
+
+- Verbinden, anmelden, abspielen, Qualität wechseln; Untertitel bleiben dabei synchron.
+- Angemeldet nach dem Beenden, nach einem Neustart des Handys, nach einem Update und während der Server weg ist.
+- Folgen laufen bis zum letzten Bild, die Serie öffnet bei der gemerkten Staffel.
+- Über eine Minute ohne Netz und so lange, dass der Player aufgibt: Beide Male geht es von selbst weiter.
+- Geräteschriften, Farbwähler, Bildschirmtastatur, Querformat mit Kamera-Aussparung, große Systemschrift.
+
+Alle Prüfungen laufen auf GitHub bei jedem Push.
+
+**Nicht geprüft:** ein echtes Android-Handy, ein echter Fernseher, iPhone/iPad und eine laufende Windows-Installation. Was davon am ehesten lohnt, steht in [TEST_CHECKLIST.md](TEST_CHECKLIST.md).
 
 ## Bekannte Grenzen
 

@@ -731,13 +731,18 @@ function PlayerSession({ api, pop, push, base, conn, type, id, title, subtitle, 
   }, [sichern]);
 
   /* ── Bedienleiste ein- und ausblenden ──────────────────────────────── */
+  /* Ob die Leiste gehen darf, zählt erst, wenn die Zeit um ist. Vorher stand das schon beim
+     Stellen der Uhr fest, mit dem Stand VOR dem Tastendruck: Fünf Sekunden nach dem Anhalten
+     war am Fernseher nichts mehr zu sehen, was auf Pause hindeutet. */
+  const leisteBleibt = useRef(false);
+  leisteBleibt.current = !laeuft || puffert || !!dialog;
   const wecken = useCallback(() => {
     setLeisteAn(true);
-    if (versteckRef.current) clearTimeout(versteckRef.current);
+    clearTimeout(versteckRef.current);
     const nach = (E.leisteAus ?? 5) * 1000;
-    if (nach > 0 && laeuft && !puffert && !dialog && !scrubbingRef.current) versteckRef.current = setTimeout(() => { if (!scrubbingRef.current) setLeisteAn(false); }, nach);
-  }, [E.leisteAus, laeuft, puffert, dialog, scrubbing]);
-  useEffect(() => { wecken(); }, [wecken]);
+    if (nach > 0) versteckRef.current = setTimeout(() => { if (!leisteBleibt.current && !scrubbingRef.current) setLeisteAn(false); }, nach);
+  }, [E.leisteAus]);
+  useEffect(() => { wecken(); }, [wecken, laeuft, puffert, dialog, scrubbing]);
 
 
   /* ── Steuerung ─────────────────────────────────────────────────────── */

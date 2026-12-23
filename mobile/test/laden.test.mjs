@@ -61,6 +61,7 @@ const rn = new Proxy({}, {
     if (k === "DeviceEventEmitter") return { addListener: () => ({ remove() {} }), emit() {} };
     if (k === "findNodeHandle") return () => 1;
     if (k === "BackHandler") return { addEventListener: () => ({ remove() {} }) };
+    if (k === "unstable_batchedUpdates") return (fn) => fn();
     if (k === "Appearance") return { getColorScheme: () => "dark" };
     if (k === "__esModule") return true;
     return F(String(k));

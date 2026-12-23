@@ -46,9 +46,14 @@
 import React, {
   createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
 } from "react";
-import { AppState, BackHandler, DeviceEventEmitter, Platform, Pressable, TextInput, View } from "react-native";
+import * as ReactNative from "react-native";
 import { erzeugeFokusKern } from "./fokus-kern.js";
 import { erzeugeTastenSteuerung } from "./fernbedienung.js";
+
+const { AppState, BackHandler, DeviceEventEmitter, Platform, Pressable, TextInput, View } = ReactNative;
+/** Eine Taste, einmal neu zeichnen — wie bei einer Berührung. Sonst zeichnet React nach jeder
+ *  einzelnen Änderung, mitten in der Verarbeitung. (Im Browser bündelt React von selbst.) */
+const gebuendelt = ReactNative.unstable_batchedUpdates ?? ((fn) => fn());
 
 const Ctx = createContext(null);
 const OverlayCtx = createContext(null);
@@ -118,7 +123,7 @@ export function FokusProvider({ children, aktiv = true }) {
         imTextfeld: () => !!feld.current,
         weiter: (art) => tastenHoerer.forEach((fn) => { try { fn(art); } catch {} }),
       });
-      ab = DeviceEventEmitter.addListener("onHWKeyEvent", taste);
+      ab = DeviceEventEmitter.addListener("onHWKeyEvent", (e) => gebuendelt(() => taste(e)));
     } catch { /* iOS kennt das Ereignis nicht */ }
     return () => ab?.remove?.();
   }, [aktiv, kern]);

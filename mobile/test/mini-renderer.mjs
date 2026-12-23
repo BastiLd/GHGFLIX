@@ -152,6 +152,7 @@ export function baueUmgebung(basis) {
       if (k === "DeviceEventEmitter") return tastenBus;
       if (k === "findNodeHandle") return () => Math.floor(Math.random() * 1e6);
       if (k === "BackHandler") return { addEventListener: () => ({ remove() {} }) };
+      if (k === "unstable_batchedUpdates") return (fn) => fn();
       if (k === "FlatList") return FlatListAttrappe;
       if (k === "__esModule") return true;
       return durchreicher(String(k));

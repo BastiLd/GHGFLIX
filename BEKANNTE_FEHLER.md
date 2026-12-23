@@ -12,7 +12,7 @@ hängt" (läuft in Sekunden).
 | 🟠 | Filme auf „cd1/cd2" am Server: Teil 2 startet nicht von selbst, er wird unter **Fassung** gewählt | `versionLabels` in `shared/movies.js`; Folgen trennt `teileTrennen` in `server/src/scanner.js` |
 | 🟠 | Kein Bild-im-Bild in der Handy-App | expo-video kann es, braucht aber eine eigene Prüfung am Gerät |
 | 🟠 | Play/Pause-Taste am Kopfhörer steuert die Handy-App nicht | dafür fehlt eine Android-MediaSession |
-| ⚪ | Nichts davon lief bisher auf einem echten Handy oder Fernseher | `docs/TEST_CHECKLIST.md`, Abschnitt „Neu in 3.8.0" |
+| ⚪ | Beide Apps laufen in Emulatoren, aber noch nicht auf einem echten Handy oder Fernseher | `docs/TEST_CHECKLIST.md`, Abschnitt „Neu in 3.8.0" |
 
 ---
 

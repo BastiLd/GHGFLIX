@@ -81,6 +81,10 @@ Taste, welche Ansicht den Android-Fokus hält.
   `playerDevice.showKeyboard()`. Umgekehrt blendet Android sie bei der Rückkehr in die App
   von selbst ein, weil der Anker ein Textfeld ist; dagegen steht `stateAlwaysHidden` in
   `plugins/withAndroidTv.js`.
+- *Anders als im Browser:* Die APK läuft mit der alten Architektur. Dort zeichnet React bei
+  Ereignissen außerhalb einer Berührung nach JEDEM `setState` sofort neu, mitten in der
+  Funktion. Wer danach noch mit Werten aus der alten Zeichnung rechnet, liegt falsch. Die
+  Vorschau im Browser zeigt das nicht, nur der Emulator.
 
 **Nicht noch einmal untersuchen (schon gemessen, steht in PLAN_STATUS.md):**
 - Die APK ist technisch einwandfrei. „Problem beim Parsen des Pakets" kam vom
