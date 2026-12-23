@@ -1,12 +1,13 @@
-# Probebau der Handy- und der TV-App. Er zeigt, ob der Android-Teil übersetzt und das
-# Paket stimmt, bevor man bei EAS darauf wartet. Zum Verteilen taugt das Ergebnis nicht:
+# Probebau der Handy- und der TV-App: Übersetzt der Android-Teil, stimmt das Paket? Danach
+# läuft die Handy-APK in einem Emulator gegen einen echten Server (android-app.mjs).
+# Zum Verteilen taugt das Ergebnis nicht:
 # Es ist mit einem Testschlüssel unterschrieben und lässt sich nicht über die richtige
 # App installieren. Die baut EAS mit dem hinterlegten Schlüssel (siehe UEBERGABE.md).
 name: APK-Probebau
 
 on:
   push:
-    paths: ['mobile/**', 'tv/**', 'shared/**', '.github/workflows/apk.yml']
+    paths: ['mobile/**', 'tv/**', 'shared/**', 'tests/integration/android-*.mjs', 'tests/integration/film-server.mjs', '.github/workflows/apk.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -50,4 +51,51 @@ jobs:
         with:
           name: Nur-zum-Testen-${{ matrix.art }}
           path: ${{ matrix.datei }}
+          retention-days: 7
+
+  # Handy: Android 14. Fernseher: Android TV, bedient nur mit der Fernbedienung.
+  emulator:
+    needs: apk
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { art: mobile, abbild: 'system-images;android-34;default;x86_64', geraet: pixel_6, skript: android-app.mjs }
+          - { art: tv, abbild: 'system-images;android-34;android-tv;x86', geraet: tv_1080p, skript: android-tv.mjs }
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BILDER_INS_PROTOKOLL: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npm ci --prefix server
+      - uses: actions/download-artifact@v4
+        with:
+          name: Nur-zum-Testen-${{ matrix.art }}
+          path: apk
+      - name: Emulator starten
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          # avdmanager und Emulator suchen hier sonst an verschiedenen Orten (XDG_CONFIG_HOME).
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          (yes || true) | sdkmanager --install emulator platform-tools "${{ matrix.abbild }}" > /dev/null
+          echo no | avdmanager create avd -n geraet -k "${{ matrix.abbild }}" -d ${{ matrix.geraet }} --force
+          nohup emulator -avd geraet -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none -memory 3072 -cores 3 > emulator.log 2>&1 &
+          timeout 120 adb wait-for-device || { tail -n 40 emulator.log; exit 1; }
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+          for a in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $a 0; done
+      - name: App bedienen
+        run: node tests/integration/${{ matrix.skript }} "$(ls apk/*.apk)"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bilder-${{ matrix.art }}
+          path: test-results/android
           retention-days: 7

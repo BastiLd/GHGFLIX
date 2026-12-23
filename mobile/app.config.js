@@ -11,7 +11,7 @@ module.exports = () => {
     name: tv ? "GHGFlix TV" : "GHGFlix Mobile",
     orientation: tv ? "landscape" : "default",
     runtimeVersion: tv ? "tv-5" : "mobile-5",
-    plugins: [["./plugins/withAndroidTv.js", { tv }], ...basis.plugins.filter(p => (Array.isArray(p) ? p[0] : p) !== "./plugins/withAndroidTv.js")],
+    plugins: [["./plugins/withAndroidTv.js", { tv }], "./plugins/withDunklesSystem.js", ...basis.plugins.filter(p => (Array.isArray(p) ? p[0] : p) !== "./plugins/withAndroidTv.js")],
     android: { ...basis.android, permissions: [...(basis.android.permissions || []), ...RECHTE], package: tv ? "com.bastild.ghgflix.tv" : "com.bastild.ghgflix",
       ...(!tv && process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}) },
     extra: { ...basis.extra, appVariant: tv ? "tv" : "mobile" },
