@@ -2,6 +2,7 @@
  *
  *    node tests/integration/android-tv.mjs pfad/zur.apk */
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { KONTO, adb, bild, bis, fokusAnsicht, keinAbsturz, knoten, nurEmulator, ok, protokoll, raeumeAuf, richteKontoEin, sh, sieht, stand, starteServer, suche, tastatur, warte } from "./android-hilfe.mjs";
 
 const APK = process.argv[2], PAKET = "com.bastild.ghgflix.tv";
@@ -14,13 +15,18 @@ async function melde(taste) {
   if (!process.env.DIAGNOSE) return;
   console.log(`    [${taste}] Auswahl „${auswahl()}" · Tastatur ${tastatur() ? "offen" : "zu"} · Fokus ${fokusAnsicht()}`);
 }
+/** Welche Taste der untersten Tastaturreihe ist gewählt? Sie leuchtet weiß: 0 = „?123" … 6 = ✓, -1 = keine. */
+function leuchtet() {
+  const hell = execFileSync("ffmpeg", ["-loglevel", "error", "-i", "-", "-vf", "format=gray", "-f", "rawvideo", "-"], { input: adb("exec-out", "screencap -p"), maxBuffer: 1 << 26 });
+  return [603, 681, 762, 918, 1077, 1155, 1275].findIndex((x) => hell[990 * 1920 + x - 24] > 200);
+}
 /** Feld mit OK öffnen, tippen und auf einem der drei Wege schließen, die es am Fernseher gibt. */
 async function tippe(text, weg) {
   await druecke("ok"); await bis(tastatur, "die Bildschirmtastatur öffnet sich beim ersten OK", 8000);
   sh(`input text '${text}'`); await warte(600); bild(`tv-tastatur-${weg}`);
-  if (weg === "haken") {   // ✓ auf der Bildschirmtastatur, vom Wortvorschlag aus: fünfmal ↓, viermal →
-    // Einzeln und in Ruhe: Bei fünf Tasten auf einmal stürzte die Google-Tastatur selbst ab
-    await warte(1500); for (const t of [20, 20, 20, 20, 20, 22, 22, 22, 22]) { sh(`input keyevent ${t}`); await warte(350); }
+  if (weg === "haken") {   // ✓ unten rechts auf der Bildschirmtastatur; sie kennt nur das Steuerkreuz
+    for (let i = 0; i < 8 && leuchtet() < 0; i++) { sh("input keyevent 20"); await warte(400); }
+    for (let i = 0; i < 8 && leuchtet() !== 6; i++) { sh("input keyevent 22"); await warte(400); }
     bild("tv-haken", "scale=640:-1"); sh("input keyevent 23");
   } else await druecke(weg);
   await bis(() => !tastatur(), `die Tastatur schließt sich (${weg})`, 8000); await warte(500); await melde(weg);
@@ -52,6 +58,10 @@ try {
   await bis(async () => (await stand("movie", 1)).position > 8, "der Film läuft"); bild("tv-player"); ok("Film läuft");
   await druecke("ok"); await warte(3000); const pause = (await stand("movie", 1)).position; await warte(12000); assert.ok((await stand("movie", 1)).position - pause < 2, "OK hält den Film nicht an"); bild("tv-pause"); ok("OK hält an");
   await druecke("ok"); await warte(7000); await druecke("rechts", "rechts"); await bis(async () => (await stand("movie", 1)).position > pause + 50, "→ → springt eine Minute vor"); bild("tv-gespult"); ok("→ bei ausgeblendeter Leiste spult");
+  await warte(7000); await druecke("ok"); await markiert(/Abspielen|Pausieren/, "Abspielen"); await druecke("runter"); await markiert(/^Sprache/, "Sprache & Untertitel"); await druecke("rechts"); await markiert(/^Qualität/, "Qualität");
+  await druecke("ok"); await markiert(/^Automatisch/, "Automatisch"); await druecke("runter", "runter", "runter"); await markiert(/^360p/, "360p"); bild("tv-qualitaet"); const vorWechsel = (await stand("movie", 1)).position; await druecke("ok");
+  await bis(() => { try { return /scale=[^ ]*640/.test(execFileSync("pgrep", ["-af", "ffmpeg"]).toString()); } catch { return false; } }, "der Server rechnet auf 360p um"); await warte(2500); if (/Abspielen/.test(auswahl())) await druecke("ok");
+  await bis(async () => (await stand("movie", 1)).position > vorWechsel + 8, "der Film läuft in 360p weiter"); assert.ok((await stand("movie", 1)).position < vorWechsel + 60, "Der Film ist gesprungen"); bild("tv-360p"); ok("Qualität nur mit der Fernbedienung umgestellt, der Film läuft an derselben Stelle weiter");
   await druecke("zurueck"); await sieht(/Angesehen bis/); await druecke("zurueck"); await sieht("Weiterschauen"); ok("Zurück führt Schritt für Schritt zur Startseite");
   // Erste Einrichtung ohne Tippen: Der Fernseher zeigt einen Code, das Handy gibt das Passwort ein
   sh(`pm clear ${PAKET}`); sh(START); await sieht("Server gefunden", 60000); await warte(800);
