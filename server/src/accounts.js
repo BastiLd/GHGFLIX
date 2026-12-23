@@ -7,7 +7,14 @@ import { profileValues } from './profile.js';
 import { personalSetting } from './account-context.js';
 
 const scrypt = promisify(scryptCallback);
-const TTL = 30 * 24 * 60 * 60 * 1000;
+/* Wie lange bleibt man angemeldet?
+   Gemeldet: "wenn ich das Handy neustarte, update oder einfach GHGFlix länger
+   nicht nutze, dass ich abgemeldet bin". Die Sitzung lief 30 Tage nach der
+   ANMELDUNG ab — auch bei täglicher Nutzung. Jetzt zählt die letzte NUTZUNG:
+   Jeder Zugriff verlängert (höchstens einmal täglich geschrieben). Wer ein Gerät
+   verliert, meldet es über "Alle Geräte abmelden" oder das Passwort ab. */
+const DAY = 24 * 60 * 60 * 1000;
+export const TTL = 180 * DAY;
 export const digest = value => createHash('sha256').update(String(value)).digest('hex');
 export const accountError = (message, status = 400, code = 'account_error') => Object.assign(Error(message), { status, code });
 const fail = (message, status = 400, code) => { throw accountError(message, status, code); };
@@ -68,11 +75,20 @@ export function sessionFor(token) {
   return openDb().prepare(`SELECT s.*,a.email,a.is_admin FROM account_sessions s
     JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=? AND s.expires_at>?`).get(digest(token), Date.now()) ?? null;
 }
+/** Nutzung verlängert die Sitzung. Nur aufrufen, wenn der Zugriff erlaubt war. */
+export function touchSession(session) {
+  const until = Date.now() + TTL;
+  if (until - session.expires_at < DAY) return;
+  openDb().prepare('UPDATE account_sessions SET expires_at=? WHERE token_hash=?').run(until, session.token_hash);
+  session.expires_at = until;
+}
 export function newSession(id, serverTokenHash) {
   const db = openDb(), token = randomBytes(32).toString('base64url'), now = Date.now();
   db.prepare('DELETE FROM account_sessions WHERE expires_at<=?').run(now);
+  // Zu viele Geräte: Das am längsten UNBENUTZTE fliegt raus, nicht das am
+  // längsten angemeldete — sonst träfe es ausgerechnet den Fernseher.
   db.prepare(`DELETE FROM account_sessions WHERE token_hash IN
-    (SELECT token_hash FROM account_sessions WHERE account_id=? ORDER BY created_at DESC LIMIT -1 OFFSET 19)`).run(id);
+    (SELECT token_hash FROM account_sessions WHERE account_id=? ORDER BY expires_at DESC LIMIT -1 OFFSET 29)`).run(id);
   db.prepare('INSERT INTO account_sessions VALUES(?,?,?,?,?,?)').run(digest(token), id, serverTokenHash, null, now, now + TTL);
   return { token, ...sessionInfo(sessionFor(token)) };
 }
@@ -223,8 +239,14 @@ export async function saveAccountProfile(session, id, body) {
     else id = Number(db.prepare('INSERT INTO profiles(name,avatar,is_child,max_age,created_at,updated_at,account_id) VALUES(?,?,?,?,?,?,?)').run(values.name,values.avatar,child?1:0,age,Date.now(),Date.now(),session.account_id).lastInsertRowid);
   } catch(e) { if(String(e).includes('UNIQUE')) fail('In deinem Account gibt es bereits ein Profil mit diesem Namen.'); throw e; }
   if (pinHash !== undefined) openDb().prepare('UPDATE profiles SET pin_hash=? WHERE id=?').run(pinHash,Number(id));
-  if (old && (old.is_child !== Number(child) || old.max_age !== age || pinHash !== undefined))
-    db.prepare('DELETE FROM account_sessions WHERE profile_id=? AND token_hash<>?').run(Number(id),session.token_hash);
+  if (old && (old.is_child !== Number(child) || old.max_age !== age || pinHash !== undefined)) {
+    // Geht es um ein Kinderprofil, müssen andere Geräte sich neu anmelden —
+    // sonst ließe sich der Schutz über die Profilauswahl umgehen. Bei einer
+    // neuen PIN für ein Erwachsenenprofil reicht es, das Profil neu zu wählen:
+    // Das Gerät bleibt angemeldet und fragt nur nach der PIN.
+    db.prepare(old.is_child || child ? 'DELETE FROM account_sessions WHERE profile_id=? AND token_hash<>?'
+      : 'UPDATE account_sessions SET profile_id=NULL WHERE profile_id=? AND token_hash<>?').run(Number(id),session.token_hash);
+  }
   return ownedProfile(session,id);
 }
 export async function deleteAccountProfile(session, id, body) {

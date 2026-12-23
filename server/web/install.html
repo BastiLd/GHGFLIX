@@ -68,91 +68,70 @@
   </div>
 
   <div class="card">
-    <h2>📱 Handy – einfachster Weg (30 Sekunden)</h2>
+    <h2>📱 Android-Handy – die App</h2>
     <ol>
       <li>Diese Seite im Handy-Browser öffnen: <code id="baseurl">…</code></li>
+      <li><a class="btn" href="/apk">App herunterladen</a></li>
+      <li>Die geladene Datei antippen. Fragt Android nach, dem Browser einmal erlauben,
+          Apps zu installieren → <b>Installieren</b> → <b>Öffnen</b></li>
+    </ol>
+    <p class="muted">
+      Die App findet deinen Server im WLAN von selbst und meldet sich, sobald es eine neue
+      Fassung gibt. Beim Aktualisieren bleibt alles erhalten – vorher <b>nicht</b> deinstallieren.
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>📱 iPhone oder ohne Installation</h2>
+    <ol>
+      <li>Im Browser des Handys öffnen: <code id="weburl">…</code></li>
       <li>Browser-Menü (⋮ bzw. Teilen-Symbol) öffnen</li>
       <li><b>„Zum Startbildschirm hinzufügen“</b> antippen</li>
     </ol>
     <p class="muted">
-      Danach liegt GHGFlix wie eine echte App auf dem Startbildschirm – ohne Installation,
-      ohne Store. Und das Beste: Sie <b>aktualisiert sich automatisch mit dem Server</b>.
-      Du musst also nie wieder etwas nachinstallieren.
+      Danach liegt GHGFlix wie eine App auf dem Startbildschirm und aktualisiert sich
+      zusammen mit dem Server.
     </p>
   </div>
 
   <div class="card">
     <h2>📺 Fernseher (Google TV / Android TV / Fire TV)</h2>
-    <p id="apkstate" class="muted">Wird geprüft …</p>
+    <p><span class="step">Weg A – mit der App „Downloader“ (kein USB-Stick nötig):</span></p>
+    <ol>
+      <li>Am Fernseher im Store nach <b>Downloader</b> suchen (blaues Symbol, von AFTVnews) und installieren</li>
+      <li>Fernseher-Einstellungen → <b>System → Info</b> → 7-mal auf <b>Build/Android-Version</b> klicken
+          → Entwickleroptionen sind jetzt frei</li>
+      <li>Einstellungen → <b>Apps → Sicherheit &amp; Einschränkungen → Unbekannte Quellen</b> →
+          <b>Downloader</b> einschalten</li>
+      <li>Downloader öffnen und diese Adresse eintippen:
+          <div class="addr" style="font-size:17px;margin-top:8px" id="tvapkurl">…</div></li>
+      <li><b>Go</b> drücken → die Datei lädt → <b>Installieren</b> → <b>Öffnen</b></li>
+    </ol>
+    <p class="muted">
+      Wichtig ist das <b>/tv</b> am Ende: Die Handy-App hat am Fernseher keinen Eintrag im
+      Startmenü und wäre dann installiert, aber nirgends zu finden.
+    </p>
 
-    <div id="apkyes" style="display:none">
-      <p><span class="step">Weg A – mit der App „Downloader“ (kein USB-Stick nötig):</span></p>
-      <ol>
-        <li>Am Fernseher im Play Store nach <b>Downloader</b> suchen (blaues Symbol, von AFTVnews) und installieren</li>
-        <li>Fernseher-Einstellungen → <b>System → Info</b> → 7-mal auf <b>Build/Android-Version</b> klicken
-            → Entwickleroptionen sind jetzt frei</li>
-        <li>Einstellungen → <b>Apps → Sicherheit &amp; Einschränkungen → Unbekannte Quellen</b> →
-            <b>Downloader</b> einschalten</li>
-        <li>Downloader öffnen und diese Adresse eintippen:
-            <div class="addr" style="font-size:17px;margin-top:8px" id="apkurl">…</div></li>
-        <li><b>Go</b> drücken → die Datei lädt → <b>Installieren</b> → <b>Öffnen</b></li>
-        <li>In der App die Server-Adresse von oben eintragen → fertig</li>
-      </ol>
-
-      <div class="warn" style="margin-top:14px">
-        <b>Der Download klappt, aber das Installieren nicht?</b><br>
-        Das ist fast immer derselbe Grund: Auf dem Fernseher liegt noch eine
-        ältere GHGFlix-Fassung, die Android nicht überschreiben will (etwa weil
-        die neue Datei mit einem anderen Schlüssel unterschrieben ist oder eine
-        kleinere Versionsnummer hat). Android sagt dann nur
-        „App nicht installiert“ und nennt keinen Grund.<br><br>
-        <b>Lösung – alte Fassung zuerst entfernen:</b>
-        <ol style="margin:8px 0 0">
-          <li>Fernseher-Einstellungen → <b>Apps</b> → <b>Alle Apps anzeigen</b></li>
-          <li><b>GHGFlix</b> auswählen → <b>Deinstallieren</b></li>
-          <li>Im Downloader dieselbe Adresse noch einmal aufrufen → jetzt läuft die Installation durch</li>
-        </ol>
-        <span class="muted">Deine Bibliothek, Fortschritte und Favoriten liegen
-        auf dem Server, nicht in der App — beim Deinstallieren geht davon nichts
-        verloren. Nur die Server-Adresse musst du danach einmal neu eintragen
-        (oder den QR-Code zum Koppeln benutzen).</span>
-      </div>
-
-      <p><span class="step">Weg B – mit USB-Stick:</span></p>
-      <ol>
-        <li><a class="btn" href="/apk">APK jetzt herunterladen</a> (am PC)</li>
-        <li>Datei auf einen <b>FAT32</b>-USB-Stick kopieren</li>
-        <li>Unbekannte Quellen erlauben (siehe Weg A, Schritt 2 + 3 – dort statt Downloader
-            deinen Datei-Manager freigeben)</li>
-        <li>Am Fernseher einen Datei-Manager installieren (z.&nbsp;B. <b>X-plore</b> oder
-            <b>File Commander</b> aus dem Play Store)</li>
-        <li>Stick einstecken → Datei-Manager → <code>GHGFlix.apk</code> → <b>Installieren</b></li>
-      </ol>
+    <div class="warn" style="margin-top:14px">
+      <b>„App nicht installiert“?</b><br>
+      Dann liegt auf dem Fernseher eine ältere GHGFlix-Fassung, die mit einem anderen
+      Schlüssel unterschrieben ist. Einmal unter <b>Einstellungen → Apps → GHGFlix →
+      Deinstallieren</b> entfernen und die Adresse noch einmal aufrufen.
+      <span class="muted">Bibliothek, Fortschritt und Favoriten liegen auf dem Server und
+      bleiben erhalten. Danach meldest du dich einmal neu an, am einfachsten mit dem
+      QR-Code.</span>
     </div>
 
-    <div id="apkno" style="display:none">
-      <div class="warn">
-        Es liegt noch keine App-Datei (APK) auf dem Server. Ohne die geht der
-        Weg über „Downloader“ oder USB-Stick nicht.
-      </div>
-      <p><b>So kommt die APK auf den Server</b> (einmalig, am PC):</p>
-      <ol>
-        <li>Kostenloses Konto auf <b>expo.dev</b> anlegen</li>
-        <li>In PowerShell:
-          <div class="addr" style="font-size:14px;text-align:left;color:var(--text)">cd "$env:USERPROFILE\Documents\GHGFlix\mobile"<br>npm install<br>npx eas-cli build --platform android --profile preview</div>
-        </li>
-        <li>Am Ende bekommst du einen Download-Link → die <code>.apk</code> herunterladen</li>
-        <li>Die Datei in den Server-Ordner legen und in <code>GHGFlix.apk</code> umbenennen:
-          <div class="addr" style="font-size:14px;color:var(--text)">/DATA/AppData/ghgflix/data/apk/GHGFlix.apk</div>
-          (in ZimaOS über <b>Files</b> – der Ordner <code>apk</code> muss ggf. angelegt werden)
-        </li>
-        <li>Diese Seite neu laden – die Anleitung oben erscheint dann automatisch</li>
-      </ol>
-      <p class="muted">
-        Der Ordner liegt im Daten-Verzeichnis und überlebt jedes Server-Update. Du legst die
-        Datei also genau einmal ab.
-      </p>
-    </div>
+    <p><span class="step">Weg B – mit USB-Stick:</span></p>
+    <ol>
+      <li><a class="btn" href="/apk/tv">TV-App herunterladen</a> (am PC)</li>
+      <li>Datei auf einen <b>FAT32</b>-USB-Stick kopieren</li>
+      <li>Unbekannte Quellen erlauben (siehe Weg A, Schritt 2 + 3 – dort statt Downloader
+          deinen Datei-Manager freigeben)</li>
+      <li>Am Fernseher einen Datei-Manager installieren (z.&nbsp;B. <b>X-plore</b> oder
+          <b>File Commander</b>)</li>
+      <li>Stick einstecken → Datei-Manager → die <code>.apk</code> → <b>Installieren</b></li>
+    </ol>
 
     <p><span class="step">Weg C – ganz ohne Installation:</span></p>
     <p>
@@ -163,11 +142,23 @@
   </div>
 
   <div class="card">
+    <h2>📦 Welche Fassung wird verteilt?</h2>
+    <p id="apkstate" class="muted">Wird geprüft …</p>
+    <p class="muted">
+      Liegt keine eigene Datei auf dem Server, führen beide Adressen zur neuesten
+      <a href="https://github.com/BastiLd/GHGFLIX/releases/latest" style="color:var(--red2)">Veröffentlichung auf GitHub</a>.
+      Eigene Dateien haben Vorrang. Sie heißen <code>GHGFlix.apk</code> (Handy) und
+      <code>GHGFlix-TV.apk</code> (Fernseher) und liegen in
+      <code>/DATA/AppData/ghgflix/data/apk/</code>.
+    </p>
+  </div>
+
+  <div class="card">
     <h2>💻 Windows-App</h2>
     <p>
-      Die Windows-App wird nicht vom Server verteilt – sie wird auf deinem PC gebaut
-      (<code>npm run tauri build</code>) und installiert sich dann selbst.
-      Details stehen in <code>BERICHT.md</code> im GHGFlix-Ordner.
+      Den Installer für Windows findest du bei den
+      <a href="https://github.com/BastiLd/GHGFLIX/releases/latest" style="color:var(--red2)">Veröffentlichungen auf GitHub</a>
+      (<code>GHGFlix_…_x64-setup.exe</code>). Neue Fassungen bietet die App danach selbst an.
     </p>
   </div>
 
@@ -180,9 +171,9 @@
   const base = location.origin;
   document.getElementById("addr").textContent = base;
   document.getElementById("baseurl").textContent = base + "/app";
-  document.getElementById("apkurl").textContent = base + "/apk";
+  document.getElementById("weburl").textContent = base;
+  document.getElementById("tvapkurl").textContent = base + "/apk/tv";
   document.getElementById("tvurl").textContent = base + "/?tv=1";
-
   function copyAddr() {
     navigator.clipboard?.writeText(base).then(
       () => alert("Adresse kopiert: " + base),
@@ -190,25 +181,14 @@
     );
   }
 
-  // Liegt eine APK auf dem Server?
-  fetch("/api/apk/status")
-    .then((r) => r.json())
-    .then((s) => {
-      const state = document.getElementById("apkstate");
-      if (s.available) {
-        state.innerHTML =
-          '<span class="ok">●</span> App-Datei vorhanden' +
-          (s.sizeMb ? " (" + s.sizeMb + " MB" + (s.modified ? ", vom " + s.modified : "") + ")" : "");
-        document.getElementById("apkyes").style.display = "";
-      } else {
-        state.innerHTML = '<span class="bad">●</span> Keine App-Datei auf dem Server';
-        document.getElementById("apkno").style.display = "";
-      }
-    })
-    .catch(() => {
-      document.getElementById("apkstate").textContent = "Status konnte nicht geladen werden.";
-      document.getElementById("apkno").style.display = "";
-    });
+  // Liegt eine eigene APK auf dem Server?
+  const zeile = (name, s) => name + ": " + (s && s.available
+    ? "eigene Datei" + (s.version ? ", Version " + s.version : "") + (s.sizeMb ? " (" + s.sizeMb + " MB, vom " + s.modified + ")" : "")
+    : "neueste Veröffentlichung von GitHub");
+  const status = (pfad) => fetch(pfad).then((r) => r.json()).catch(() => null);
+  Promise.all([status("/api/apk/status"), status("/api/apk/status?tv=1")]).then(([handy, tv]) => {
+    document.getElementById("apkstate").textContent = zeile("Handy", handy) + " · " + zeile("Fernseher", tv);
+  });
 </script>
 </body>
 </html>

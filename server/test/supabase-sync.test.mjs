@@ -13,9 +13,11 @@ const d=openDb();
 d.prepare('UPDATE profiles SET name=?,supabase_id=? WHERE id=1').run('Alt','cloud-profile');
 d.prepare('INSERT INTO movies(title,path,tmdb_id,added_at) VALUES(?,?,?,?)').run('Film','/test.mkv',123,1);
 const cloud={profiles:[{id:'cloud-profile',user_id:'owner',name:'Basti',avatar:null,updated_at:10}],watch_progress:[],watch_favorites:[]};
-let requests=0;
+const GESTERN=Date.now()-86_400_000;
+let requests=0,gesendet=0,abgeholt=0;
 global.fetch=async(url,opt={})=>{
   requests++;const u=new URL(url),table=u.pathname.split('/').pop();
+  if(opt.method==='POST')gesendet+=JSON.parse(opt.body).length;
   if(table==='profiles')assert.equal(u.searchParams.get('user_id'),'eq.owner');
   if(opt.method==='PATCH'){
     Object.assign(cloud.profiles[0],JSON.parse(opt.body));return Response.json(cloud.profiles);
@@ -27,7 +29,11 @@ global.fetch=async(url,opt={})=>{
     }return Response.json([]);
   }
   const offset=+(u.searchParams.get('offset')||0),limit=+(u.searchParams.get('limit')||500);
-  return Response.json(cloud[table].slice(offset,offset+limit));
+  // Wie PostgREST: Filter auf updated_at und ausgewählte Spalten gelten wirklich.
+  const ab=Number(u.searchParams.get('updated_at')?.match(/^gt\.(-?\d+)$/)?.[1]??-Infinity),spalten=u.searchParams.get('select');
+  const rows=cloud[table].filter(r=>(r.updated_at??0)>ab).slice(offset,offset+limit);
+  abgeholt+=rows.length;
+  return Response.json(spalten==='*'?rows:rows.map(r=>Object.fromEntries(spalten.split(',').map(k=>[k,r[k]]))));
 };
 await syncNow();
 assert.equal(d.prepare('SELECT name FROM profiles WHERE id=1').get().name,'Basti');
@@ -45,12 +51,25 @@ assert.equal(cloud.watch_favorites[0].removed,true);assert.equal(d.prepare('SELE
 // Änderung von anderem Gerät muss ebenfalls ankommen.
 cloud.watch_favorites[0].removed=false;cloud.watch_favorites[0].updated_at+=1000;
 await syncNow();assert.equal(d.prepare('SELECT count(*) n FROM favorites').get().n,1);
-cloud.watch_progress=Array.from({length:505},(_,i)=>({profile_id:'cloud-profile',media_type:'movie',tmdb_id:i+1000,season:-1,episode:-1,position_sec:0,duration_sec:10,watched:true,updated_at:20}));
+cloud.watch_progress=Array.from({length:505},(_,i)=>({profile_id:'cloud-profile',media_type:'movie',tmdb_id:i+1000,season:-1,episode:-1,position_sec:0,duration_sec:10,watched:true,updated_at:GESTERN}));
 await syncNow();assert.equal(d.prepare('SELECT count(*) n FROM pending_progress').get().n,505);
 // Desktop-Titel ohne NAS-Datei müssen bis in die Cloud gelangen.
-d.prepare('INSERT INTO pending_progress VALUES(1,?,?,?,?,?,?,?,?)').run('movie',99999,-1,-1,0,120,true?1:0,30);
+d.prepare('INSERT INTO pending_progress VALUES(1,?,?,?,?,?,?,?,?)').run('movie',99999,-1,-1,0,120,true?1:0,Date.now()-60_000);
 await syncNow();assert.equal(cloud.watch_progress.find(r=>r.tmdb_id===99999)?.watched,true);
 assert.equal(supabaseStatus().lastError,null);
+// Ohne Änderung wandern keine Zeilen mehr: Vorher waren es bei jedem Lauf alle 506, hin und zurück.
+await syncNow(); // holt den eben selbst geschickten Eintrag noch einmal ab
+gesendet=0;abgeholt=0;await syncNow();
+// Profil, Merkliste und der eine Titel aus den letzten zehn Minuten — mehr nicht.
+assert.equal(gesendet,0);assert(abgeholt<=3,`${abgeholt} Zeilen abgeholt`);
+// Eine einzelne Änderung überträgt genau eine Zeile — in beide Richtungen.
+d.prepare('UPDATE pending_progress SET position=55,updated_at=? WHERE tmdb_id=99999').run(Date.now());
+await syncNow();assert.equal(gesendet,1);assert.equal(cloud.watch_progress.find(r=>r.tmdb_id===99999).position_sec,55);
+Object.assign(cloud.watch_progress.find(r=>r.tmdb_id===1001),{position_sec:7,updated_at:Date.now()+5});
+await syncNow();assert.equal(d.prepare('SELECT position FROM pending_progress WHERE tmdb_id=1001').get().position,7);
+// Ein neues Profilbild kommt weiterhin sofort an, obwohl Bilder sonst nicht mitgeladen werden.
+Object.assign(cloud.profiles[0],{avatar:'data:image/png;base64,bmV1',updated_at:Date.now()+60_000});
+await syncNow();assert.equal(d.prepare('SELECT avatar FROM profiles WHERE id=1').get().avatar,'data:image/png;base64,bmV1');
 // Parallele Aufrufe teilen einen Durchgang und können sich nicht überholen.
 const a=syncNow(),b=syncNow();assert.equal(a,b);await a;
 // Once claimed, only the legacy owner's profiles participate in the old cloud.

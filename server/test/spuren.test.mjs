@@ -12,7 +12,7 @@
  *   node test/spuren.test.mjs
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
@@ -113,6 +113,24 @@ console.log("\n── Untertiteldatei wird als WebVTT geliefert ─────�
   pruefe("und umgerechneter Zeit", vtt?.includes("00:00:03.140"));
 }
 
+/* ── Dateien aus alten Programmen ───────────────────────────────────────
+   Gemeldet durch die Prüfung: Aus „Schöne Grüße" wurde „Sch\uFFFDne Gr\uFFFD\uFFFDe". */
+console.log("\n── Zeichensätze ────────────────────────────────────────────");
+{
+  const satz = "Schöne Grüße für Käthe", srt = `1\r\n00:00:01,000 --> 00:00:02,000\r\n${satz}\r\n`;
+  const lesen = async (name, puffer) => { const d = join(arbeit, name); writeFileSync(d, puffer); return await dateiAlsVtt(d); };
+  pruefe("Windows-1252 (ANSI)", (await lesen("ansi.srt", Buffer.from(srt, "latin1")))?.includes(satz));
+  pruefe("UTF-8 ohne Kennung", (await lesen("utf8.srt", Buffer.from(srt)))?.includes(satz));
+  pruefe("UTF-8 mit Kennung", (await lesen("utf8bom.srt", Buffer.from("\uFEFF" + srt)))?.startsWith("WEBVTT"));
+  pruefe("UTF-16", (await lesen("utf16.srt", Buffer.from("\uFEFF" + srt, "utf16le")))?.includes(satz));
+  if (hatFfmpeg) {
+    const ass = "[Script Info]\nScriptType: v4.00+\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Arial,20\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,," + satz + "\n";
+    pruefe("ASS in Windows-1252", (await lesen("ansi.ass", Buffer.from(ass, "latin1")))?.includes(satz));
+  }
+  writeFileSync(join(arbeit, "vob.sub"), Buffer.from([0, 0, 1, 0xba])); writeFileSync(join(arbeit, "vob.idx"), "# VobSub");
+  pruefe("Bild-Untertitel (VOBSUB) werden nicht als Text angeboten", externeUntertitel(join(arbeit, "vob.mkv")).length === 0);
+}
+
 /* ── Echte Videodatei mit mehreren Spuren ──────────────────────────────── */
 if (hatFfmpeg) {
   console.log("\n── Echte Datei mit 2 Tonspuren und 2 Untertiteln ───────────");
@@ -162,6 +180,10 @@ if (hatFfmpeg) {
     const vtt = await eingebettetAlsVtt(video, 0);
     pruefe("eine eingebettete Spur lässt sich als WebVTT holen", !!vtt && vtt.startsWith("WEBVTT"));
     pruefe("mit dem richtigen Inhalt", !!vtt && vtt.includes("Deutscher Untertitel"));
+    // Ein Lesedurchgang für alle Spuren: Danach liegt auch die zweite schon bereit.
+    copyFileSync(video, join(arbeit, "beide.mkv"));
+    const beide = await Promise.all([eingebettetAlsVtt(join(arbeit, "beide.mkv"), 1, [0, 1]), eingebettetAlsVtt(join(arbeit, "beide.mkv"), 0, [0, 1])]);
+    pruefe("mehrere Spuren kommen aus einem Durchgang", beide[0]?.includes("English subtitle") && beide[1]?.includes("Deutscher Untertitel"));
 
     // Zusammenspiel: eingebettet + Datei daneben
     writeFileSync(join(arbeit, "mehrspurig.fre.srt"), "1\n00:00:01,000 --> 00:00:02,000\nBonsoir\n");

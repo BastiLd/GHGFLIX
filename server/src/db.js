@@ -3,6 +3,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { migrateAccounts } from "./account-schema.js";
 import { settingKey } from "./account-context.js";
+import { standSchema } from "./stand.js";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -245,6 +246,8 @@ export function openDb() {
   addCol("episodes", "still_generated INTEGER NOT NULL DEFAULT 0");
   // Mehrteiler: "S01E01-E02" → episode=1, episode_end=2
   addCol("episodes", "episode_end INTEGER");
+  // Folge aus mehreren Dateien ("S01E12 Part1/Part2"): je Teil ein Eintrag. NULL = ganz.
+  addCol("episodes", "teil INTEGER");
   // echtes Seitenverhältnis (für die Vorschau-Kachel und die Qualitätsanzeige)
   addCol("episodes", "aspect REAL");
   addCol("movies", "aspect REAL");
@@ -255,6 +258,14 @@ export function openDb() {
   // Abspielen erneut laufen muss (siehe src/spuren.js)
   addCol("movies", "tracks TEXT");
   addCol("episodes", "tracks TEXT");
+  // Größe und Änderungszeit der Datei beim letzten ffprobe. Weicht beides beim
+  // Abspielen ab, wurde die Datei fertig kopiert oder ersetzt — dann werden
+  // Laufzeit und Spuren neu gelesen (siehe src/medium.js).
+  for (const t of ["movies", "episodes", "extras", "episode_files"]) {
+    addCol(t, "file_size INTEGER");
+    addCol(t, "file_mtime INTEGER");
+  }
+  addCol("episode_files", "tracks TEXT");
   // Reihenfolge/Extras
   addCol("movies", "tagline TEXT");
   addCol("shows", "tagline TEXT");
@@ -297,6 +308,7 @@ export function openDb() {
     profile_id INTEGER NOT NULL, media_type TEXT NOT NULL, tmdb_id INTEGER NOT NULL,
     added_at INTEGER NOT NULL, removed INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL,
     PRIMARY KEY(profile_id,media_type,tmdb_id))`);
+  standSchema(db);
   migrateTextProfiles(db);
   migrateAccounts(db);
   return db;

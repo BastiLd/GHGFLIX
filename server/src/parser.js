@@ -37,7 +37,7 @@ export const SUBTITLE_EXT = new Set(["srt", "ass", "ssa", "vtt", "sub", "idx", "
 const RE_SXXEXX = /\bs\s*[._\- ]?\s*(\d{1,2})\s*[._\- ]?\s*e(?:p(?:isode)?)?\s*[._\- ]?\s*(\d{1,3})/i;
 // Mehrteiler: "S01E01-E02", "S01E01E02", "S01E01-02", "S07E12x13"  (Plex/Jellyfin)
 const RE_SXXEXX_RANGE =
-  /\bs\s*[._\- ]?\s*(\d{1,2})\s*[._\- ]?\s*e(?:p(?:isode)?)?\s*[._\- ]?\s*(\d{1,3})(?:\s*[-_ ]\s*e?(\d{1,3})\b|\s*e(\d{1,3})|x(\d{1,3})\b)?/i;
+  /\bs\s*[._\- ]?\s*(\d{1,2})\s*[._\- ]?\s*e(?:p(?:isode)?)?\s*[._\- ]?\s*(\d{1,3})(?:(\s*[-_ ]\s*e?)(\d{1,3})\b|\s*e(\d{1,3})|x(\d{1,3})\b)?/i;
 const RE_NXNN = /(?:^|[^\d])(\d{1,2})\s*x\s*(\d{1,3})(?:[^\d]|$)/i;
 // "Season 6 Episode 22", "season-6-episode-22", "Staffel 2 Folge 3"
 const RE_SEASON_EP_WORDS =
@@ -112,15 +112,26 @@ export function isImage(name) {
   return ext != null && IMAGE_EXT.has(ext);
 }
 
+/** Ab dieser Größe ist es eine richtige Folge, kein Schnipsel. */
+const SCHNIPSEL_BYTES = 150 * 1024 * 1024;
 /**
  * Szene-Releases legen winzige "sample"/"trailer"-Clips neben die echte Datei —
- * werden die indiziert, entstehen Geister-Duplikate. Identisch zu is_junk_clip().
+ * werden die indiziert, entstehen Geister-Duplikate. Identisch zu is_junk_clip() in parser.rs.
+ *
+ * Das Wort allein genügt nicht: „Trailer Park Boys", „Living Proof" und eine Folge namens
+ * „The Trailer" sind echte Titel und fehlten bisher ganz. Eindeutig sind nur die üblichen
+ * Schreibweisen mit Bindestrich; steht das Wort sonst hinter dem Titel, entscheidet die Größe.
+ * Bei allem ohne Folgennummer genügt es an jeder Stelle („Dune Trailer Deutsch (2021)"):
+ * Einen ganzen Film unter 150 MB gibt es praktisch nicht.
  */
-export function isJunkClip(stem) {
-  return String(stem)
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .some((t) => t === "sample" || t === "trailer" || t === "proof");
+export function isJunkClip(stem, bytes = 0) {
+  const s = String(stem).toLowerCase();
+  if (/^(sample|trailer|proof)(-|$)|-(sample|trailer|proof)$/.test(s)) return true;
+  const titelEnde = s.search(/s\d{1,2}[ ._-]?e\d|\b\d{1,2}x\d{2}\b|\b(19|20)\d{2}\b|\b(480|576|720|1080|2160)p\b/);
+  const wort = /(^|[^a-z0-9])(sample|trailer|proof)([^a-z0-9]|$)/;
+  if (bytes > 0 && bytes < SCHNIPSEL_BYTES && !/s\d{1,2}[ ._-]?e\d|\b\d{1,2}x\d{2}\b/.test(s) && wort.test(s)) return true;
+  const dahinter = wort.test(titelEnde < 0 ? "" : s.slice(titelEnde)) || /[^a-z0-9](sample|trailer|proof)[)\]]?$/.test(s);
+  return dahinter && bytes < SCHNIPSEL_BYTES;
 }
 
 // Wörter, die für sich allein NIE ein Serientitel sein können.
@@ -377,8 +388,11 @@ export function parseEpisode(stem, parentDir = "") {
   if (mr) {
     const season = parseInt(mr[1], 10);
     const episode = parseInt(mr[2], 10);
-    const raw = mr[3] ?? mr[4] ?? mr[5];
-    const end = raw != null ? parseInt(raw, 10) : null;
+    const raw = mr[4] ?? mr[5] ?? mr[6];
+    let end = raw != null ? parseInt(raw, 10) : null;
+    /* „S01E05 - 7 Tage" ist Folge 5 mit einem Titel, der mit einer Zahl beginnt, und keine
+       Folge 5 bis 7. Ohne „E" und mit Leerzeichen zählt nur die direkt nächste Nummer. */
+    if (mr[4] != null && /\s/.test(mr[3]) && !/e/i.test(mr[3]) && (end !== episode + 1 || raw.length !== mr[2].length)) end = null;
     return { season, episode, episodeEnd: end != null && end > episode && end - episode < 20 ? end : null };
   }
   const mn = RE_NXNN.exec(norm);
@@ -412,6 +426,30 @@ export function parseEpisode(stem, parentDir = "") {
     }
   }
   return null;
+}
+
+/**
+ * Welcher Teil einer aufgeteilten Folge ist diese Datei?
+ * "S01E12 Part 2" · "S01E12 CD2" · "S01E12 Teil II" · "S01E12b" → 2, sonst null.
+ *
+ * Ob die Folge wirklich aufgeteilt ist, entscheidet erst der Scanner: Er braucht zwei
+ * Dateien mit VERSCHIEDENEN Teilnummern. „Finale Part 1" in 720p und 1080p ist
+ * dieselbe Folge in zwei Fassungen, keine aufgeteilte.
+ */
+const RE_TEIL = /(?:^|[ ._\-([])(?:part|pt|teil|cd|dis[ck])[ ._\-]*([1-9]|i{1,3}|iv)(?![a-z0-9])/i;
+const RE_TEIL_BUCHSTABE = /s\s*\d{1,2}[ ._\-]*ep?[ ._\-]*\d{1,3}([a-d])(?![a-z0-9])/i;
+export function partNumber(stem) {
+  const b = RE_TEIL_BUCHSTABE.exec(String(stem));
+  if (b) return b[1].toLowerCase().charCodeAt(0) - 96;
+  const m = RE_TEIL.exec(String(stem));
+  if (!m) return null;
+  return Number(m[1]) || { i: 1, ii: 2, iii: 3, iv: 4 }[m[1].toLowerCase()];
+}
+
+/** Folgentitel mit Teilnummer für die Anzeige: „Finale" → „Finale – Teil 2". */
+export function mitTeil(titel, teil) {
+  if (!teil || partNumber(titel) === teil) return titel ?? null;
+  return `${String(titel ?? "").replace(RE_TEIL, "").replace(/[\s\-–]+$/, "") || "Folge"} – Teil ${teil}`;
 }
 
 /** Folgentitel: alles NACH dem SxxEyy-Marker (für Anzeige ohne TMDb). */
@@ -548,7 +586,16 @@ if (process.argv[1]?.endsWith("parser.js") && process.argv.includes("--test")) {
   eq(isExtrasDir("Featurettes"), true, "Bonusordner: Featurettes");
 
   eq(isJunkClip("Movie-sample"), true, "Müll: sample");
-  eq(isJunkClip("The Sample Room S01E01"), true, "Müll: Wort 'Sample'");
+  for (const s of ["sample-film.2019.1080p", "Film (2019)-trailer", "film.2019.1080p.sample-GRP", "Serie.S01E01.720p-sample", "sample"]) eq(isJunkClip(s, 2e8 * +!/\.sample-/.test(s)), true, `Müll: ${s}`);
+  for (const s of ["The Sample Room S01E01", "Trailer Park Boys S01E01", "Living Proof (2008)", "Proof.S01E02.720p"]) eq(isJunkClip(s), false, `Kein Müll: ${s}`);
+  eq(isJunkClip("House S04E05 The Trailer", 4e8), false, "Kein Müll: Folge mit dem Titel „The Trailer“");
+  eq(isJunkClip("House S04E05 Trailer", 4e7), true, "Müll: kleiner Clip hinter der Folgennummer");
+  eq(isJunkClip("Dune Trailer German Deutsch (2021)", 4e7), true, "Müll: heruntergeladener Trailer mit Jahr am Ende");
+  eq([isJunkClip("Living Proof (2008)", 9e8), isJunkClip("Trailer Park Boys S01E01", 1.1e8)], [false, false], "Kein Müll: ganzer Film, kleine Folge");
+  eq(parseEpisode("Show S01E05 - 7 Tage", ""), { season: 1, episode: 5, episodeEnd: null }, "Folge: Titel beginnt mit Zahl");
+  eq(parseEpisode("Show S01E05 - 12 Monkeys", ""), { season: 1, episode: 5, episodeEnd: null }, "Folge: 12 Monkeys");
+  eq(parseEpisode("Show S01E05 - 06 Titel", ""), { season: 1, episode: 5, episodeEnd: 6 }, "Folge: Doppelfolge mit Leerzeichen");
+  eq(parseEpisode("Show S01E01-02", ""), { season: 1, episode: 1, episodeEnd: 2 }, "Folge: Doppelfolge ohne E");
   eq(isJunkClip("Movie 2019"), false, "Müll: normal");
 
   console.log(fails === 0 ? "\nAlle Parser-Tests bestanden." : `\n${fails} Test(s) fehlgeschlagen.`);

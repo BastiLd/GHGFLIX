@@ -17,9 +17,11 @@
 // Beide Ergebnisse landen unter DATA_DIR und überleben Neustarts.
 // ============================================================================
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, unlinkSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readSync, rmSync, statSync, unlinkSync } from "node:fs";
+import { constants, setPriority } from "node:os";
 import { join } from "node:path";
 import { DATA_DIR, openDb, settingOr } from "./db.js";
+import { activeTranscodeCount } from "./stream.js";
 
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 
@@ -100,11 +102,12 @@ function makeLimiter(max) {
 const thumbLimit = makeLimiter(Math.max(1, parseInt(process.env.THUMB_CONCURRENCY || "2", 10) || 2));
 const trickLimit = makeLimiter(1); // Sprite-Bau ist teuer → immer nur eines
 
-/** ffmpeg mit Zeitlimit ausführen; true bei Erfolg. */
-function runFfmpeg(args, timeoutMs) {
+/** ffmpeg mit Zeitlimit ausführen; true bei Erfolg. `sparsam`: hinter allem anderen anstellen. */
+function runFfmpeg(args, timeoutMs, { sparsam = false } = {}) {
   return new Promise((resolve) => {
     let done = false;
     const ff = spawn(FFMPEG, args, { stdio: ["ignore", "ignore", "pipe"] });
+    if (sparsam && ff.pid) { try { setPriority(ff.pid, constants.priority.PRIORITY_LOW); } catch { /* nicht erlaubt — dann eben normal */ } }
     let err = "";
     ff.stderr.on("data", (d) => (err = (err + d).slice(-1000)));
     const timer = setTimeout(() => {
@@ -174,7 +177,7 @@ export function trickplayInfo(path) {
   const row = trickRow(path);
   if (!row) return null;
   const file = join(TRICK_DIR, row.file);
-  if (!existsSync(file)) {
+  if (row.count && !existsSync(file)) {
     try {
       openDb().prepare("DELETE FROM trickplay WHERE path = ?").run(path);
     } catch {
@@ -182,10 +185,11 @@ export function trickplayInfo(path) {
     }
     return null;
   }
+  if (!row.count) return null; // Merker für einen gescheiterten Versuch
   return {
     interval: row.interval,
     tileWidth: row.tile_w,
-    tileHeight: row.tile_h,
+    tileHeight: kachelHoehe(file, row),
     cols: row.cols,
     rows: row.rows,
     count: row.count,
@@ -193,7 +197,43 @@ export function trickplayInfo(path) {
   };
 }
 
+/* Die echte Höhe einer Kachel, abgelesen am fertigen Blatt. Vorher wurde immer 16:9
+   angenommen: Bei Kinofilmen (21:9) und alten 4:3-Serien passte die Rechnung nicht zum
+   Blatt, und die Vorschau zeigte zwei halbe Bilder oder eine ganz andere Szene. */
+const hoehen = new Map();
+function kachelHoehe(file, row) {
+  if (!hoehen.has(file)) {
+    if (hoehen.size > 500) hoehen.clear();
+    hoehen.set(file, jpegHoehe(file));
+  }
+  const h = hoehen.get(file);
+  return h ? Math.round(h / row.rows) : row.tile_h;
+}
+/** Bildhöhe aus dem Kopf einer JPEG-Datei, ohne sie zu dekodieren. */
+export function jpegHoehe(file) {
+  let fd;
+  try {
+    fd = openSync(file, "r");
+    const b = Buffer.alloc(65536), n = readSync(fd, b, 0, b.length, 0);
+    for (let i = 2; i + 9 < n && b[i] === 0xff;) {
+      const art = b[i + 1];
+      // SOF0…SOF15 tragen die Maße; C4, C8 und CC sind Tabellen
+      if (art >= 0xc0 && art <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(art)) return b.readUInt16BE(i + 5);
+      i += 2 + b.readUInt16BE(i + 2);
+    }
+  } catch { /* unlesbar — dann gilt die Schätzung */ }
+  finally { if (fd !== undefined) closeSync(fd); }
+  return null;
+}
+
 const building = new Set();
+/** Nach einem gescheiterten Versuch so lange warten, statt bei jedem Abspielen von vorn zu beginnen. */
+const NEUER_VERSUCH_MS = 7 * 24 * 3600_000;
+/* Das Vorschaublatt ist nur Zierde. Solange umgewandelt wird, braucht der laufende Film die
+   Rechenzeit; danach ist immer noch Zeit dafür. */
+async function warteAufRuhe() {
+  for (let i = 0; i < 360 && activeTranscodeCount() > 0; i++) await new Promise((r) => { setTimeout(r, 30_000).unref?.(); });
+}
 
 /**
  * Sprite-Blatt bauen (idempotent, im Hintergrund aufrufbar).
@@ -224,10 +264,15 @@ export async function buildTrickplay(path, duration, opts = {}) {
     const name = `${hashStr(path)}_${interval}_${tileW}.jpg`;
     const out = join(TRICK_DIR, name);
     const started = Date.now();
-    const r = await trickLimit(() =>
-      runFfmpeg(
+    const r = await trickLimit(async () => {
+      await warteAufRuhe();
+      return runFfmpeg(
         [
           "-hide_banner", "-loglevel", "error", "-nostdin",
+          /* Nur Schlüsselbilder dekodieren, auf einem Kern: Für ein Bild alle zehn Sekunden
+             wurde sonst der komplette Film auf allen Kernen dekodiert — rund fünfzigmal so
+             viel Arbeit, gleichzeitig mit der Umwandlung, die gerade geschaut wird. */
+          "-skip_frame", "nokey", "-threads", "1",
           "-i", path,
           "-an", "-sn", "-dn",
           "-vf", `fps=1/${interval},scale=${tileW}:-2,tile=${cols}x${rows}`,
@@ -235,21 +280,26 @@ export async function buildTrickplay(path, duration, opts = {}) {
         ],
         // großzügig: eine Stunde Film braucht auf schwacher NAS-CPU einige Minuten
         Math.min(45 * 60_000, Math.max(120_000, duration * 250)),
-      ),
-    );
-    if (!r.ok || !existsSync(out)) {
-      if (r.err) console.warn(`[trickplay] fehlgeschlagen für "${path}": ${r.err.trim().split("\n").pop()}`);
-      return null;
-    }
-    const tileH = Math.round((tileW * 9) / 16 / 2) * 2; // ffmpeg rundet auf gerade Zahlen
-    openDb()
+        { sparsam: true },
+      );
+    });
+    const merken = (tileH, anzahl) => openDb()
       .prepare(
         `INSERT INTO trickplay (path, interval, tile_w, tile_h, cols, rows, count, sheets, file, created_at)
          VALUES (?,?,?,?,?,?,?,1,?,?)
          ON CONFLICT(path) DO UPDATE SET interval=excluded.interval, tile_w=excluded.tile_w, tile_h=excluded.tile_h,
            cols=excluded.cols, rows=excluded.rows, count=excluded.count, file=excluded.file, created_at=excluded.created_at`,
       )
-      .run(path, interval, tileW, tileH, cols, rows, count, name, Date.now());
+      .run(path, interval, tileW, tileH, cols, rows, anzahl, name, Date.now());
+    if (!r.ok || !existsSync(out)) {
+      if (r.err) console.warn(`[trickplay] fehlgeschlagen für "${path}": ${r.err.trim().split("\n").pop()}`);
+      rmSync(out, { force: true }); // ein halbes Blatt nach Zeitüberschreitung
+      merken(0, 0);
+      return null;
+    }
+    const hoehe = jpegHoehe(out);
+    hoehen.delete(out);
+    merken(hoehe ? Math.round(hoehe / rows) : Math.round((tileW * 9) / 16 / 2) * 2, count);
     console.log(`[trickplay] ${count} Bilder in ${((Date.now() - started) / 1000).toFixed(0)} s → ${name}`);
     return trickplayInfo(path);
   } finally {
@@ -261,6 +311,8 @@ export async function buildTrickplay(path, duration, opts = {}) {
 export function ensureTrickplay(path, duration) {
   if (settingOr("trickplay", "TRICKPLAY", "on") === "off") return;
   if (trickplayInfo(path) || building.has(path)) return;
+  const row = trickRow(path);
+  if (row && !row.count && Date.now() - row.created_at < NEUER_VERSUCH_MS) return;
   void buildTrickplay(path, duration).catch(() => {});
 }
 

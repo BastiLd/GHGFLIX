@@ -18,7 +18,9 @@ services:
     image: ghcr.io/bastild/ghgflix-server:latest
     # Kein fertiges Image? Dann stattdessen direkt von GitHub bauen (Zeile
     # oben auskommentieren, diese aktivieren):
-    # build: https://github.com/BastiLd/GHGFLIX.git#main:server
+    # build:
+    #   context: https://github.com/BastiLd/GHGFLIX.git#main
+    #   dockerfile: server/Dockerfile
     container_name: ghgflix
     restart: unless-stopped
     ports:

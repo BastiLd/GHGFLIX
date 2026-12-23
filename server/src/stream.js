@@ -6,6 +6,9 @@ import { spawn } from "node:child_process";
 import { createReadStream, statSync } from "node:fs";
 import { extname } from "node:path";
 import { settingOr } from "./db.js";
+import { bildArgs, stufe, tonArgs } from "./qualitaet.js";
+import { senden } from "./senden.js";
+import { spurenLaden } from "./spuren.js";
 
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 const FFPROBE = process.env.FFPROBE_PATH || "ffprobe";
@@ -88,19 +91,12 @@ export function serveFile(req, res, path) {
       "Content-Length": end - start + 1,
       "Content-Type": mime,
     });
-    createReadStream(path, { start, end }).pipe(res);
+    senden(createReadStream(path, { start, end }), res);
   } else {
     res.writeHead(200, { "Content-Length": st.size, "Content-Type": mime, "Accept-Ranges": "bytes" });
-    createReadStream(path).pipe(res);
+    senden(createReadStream(path), res);
   }
 }
-
-const QUALITY = {
-  low: { height: 480, vbr: "1500k", maxrate: "2000k" },
-  medium: { height: 720, vbr: "3000k", maxrate: "4000k" },
-  high: { height: 1080, vbr: "6000k", maxrate: "8000k" },
-  original: null, // keep resolution, just convert the codec
-};
 
 // SRV-017: laufende Transcodes zählen/begrenzen — mehrere gleichzeitig
 // schauende Geräte (Desktop + TV + Handy) können ein schwaches NAS sonst
@@ -121,18 +117,36 @@ export const ffAbmelden = (p) => activeFF.delete(p);
 export const transcodeMax = () =>
   Math.max(1, parseInt(settingOr("transcode_max", "TRANSCODE_MAX", "3"), 10) || 3);
 
+/* hls.js trägt hier ein, wie es verlassene Umwandlungen beendet (umgekehrter Import
+   wäre ein Kreis). */
+let platzSchaffen = async () => {};
+export const platzSchaffenMit = (fn) => { platzSchaffen = fn; };
+
+/** Codec der GEWÄHLTEN Tonspur. `acodec` beschreibt immer die erste: Bei „Deutsch AAC,
+ *  Englisch AC3" wurde die englische Spur unverändert durchgereicht und blieb stumm. */
+export function tonCodec(row, audioIndex) {
+  return spurenLaden(row)?.audio?.[audioIndex]?.codec ?? (audioIndex ? null : row.acodec);
+}
+
 /** Live transcode from `start` seconds → fragmented MP4 piped to the client.
  *  h264 video is stream-copied when only the audio/container is the problem. */
-export function serveTranscode(req, res, row, { start = 0, quality = "original", audioIndex = 0 } = {}) {
+export async function serveTranscode(req, res, row, { start = 0, quality = "original", audioIndex = 0 } = {}) {
   // SRV-017: Limit gleichzeitiger Transcodes (Setting/ENV TRANSCODE_MAX, Standard 3)
   const maxFF = transcodeMax();
+  if (activeFF.size >= maxFF) {
+    /* Beim Spulen und Umschalten kommt die neue Anfrage oft an, bevor der alte
+       Prozess ganz beendet ist. Kurz nachfragen statt sofort abzulehnen. */
+    await platzSchaffen();
+    for (let i = 0; i < 8 && activeFF.size >= maxFF && !req.destroyed; i++) await new Promise((r) => setTimeout(r, 125));
+    if (req.destroyed) return;
+  }
   if (activeFF.size >= maxFF) {
     res.writeHead(503, { "Content-Type": "application/json; charset=utf-8", "Retry-After": "10" });
     res.end(JSON.stringify({ error: `Zu viele gleichzeitige Video-Umwandlungen (max. ${maxFF}). Kurz warten — oder TRANSCODE_MAX erhöhen.` }));
     return;
   }
 
-  const q = QUALITY[quality] ?? QUALITY.original;
+  const q = stufe(quality, row);
 
   // AV-01/AV-02 (Ton/Bild-Versatz nach Seek/Resume): input seeking (-ss before
   // -i) combined with `-c:v copy` snaps the VIDEO to the previous keyframe —
@@ -156,17 +170,22 @@ export function serveTranscode(req, res, row, { start = 0, quality = "original",
   if (copyVideo) {
     args.push("-c:v", "copy");
   } else {
-    args.push("-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p");
-    if (q) args.push("-vf", `scale=-2:min(${q.height}\\,ih)`, "-maxrate", q.maxrate, "-bufsize", q.maxrate);
+    args.push(...bildArgs(q));
+    // Der Strom wird erst am nächsten Keyframe ausgeliefert. ffmpeg setzt von sich aus
+    // nur alle zehn Sekunden einen — so lange blieb das Bild beim Start und nach jedem
+    // Spulen stehen.
+    args.push("-force_key_frames", "expr:gte(t,n_forced*2)");
   }
   // Ton NICHT unnötig neu kodieren: ist die Spur schon AAC (und wird nicht
   // gespult, wo exakte Startpunkte zählen), einfach durchkopieren. Das spart
   // auf schwachen NAS-CPUs spürbar Last — vorher lief IMMER eine AAC-Kodierung.
-  const copyAudio = row.acodec === "aac" && copyVideo;
+  const copyAudio = tonCodec(row, audioIndex) === "aac" && copyVideo;
   if (copyAudio) {
-    args.push("-c:a", "copy");
+    // aac_adtstoasc: Aufnahmen (.ts) tragen ihren AAC-Ton in einer Form, die in MP4
+    // nicht erlaubt ist — ohne den Filter brach die Umwandlung nach Sekundenbruchteilen ab.
+    args.push("-c:a", "copy", "-bsf:a", "aac_adtstoasc");
   } else {
-    args.push("-c:a", "aac", "-ac", "2", "-b:a", "160k");
+    args.push(...tonArgs(q));
     // A/V-Sync: Ton an die Video-Uhr binden. aresample=async dehnt/füllt
     // winzige Lücken sample-genau, statt den Versatz aufsummieren zu lassen.
     args.push("-af", "aresample=async=1:min_hard_comp=0.100:first_pts=0");
@@ -176,14 +195,25 @@ export function serveTranscode(req, res, row, { start = 0, quality = "original",
 
   const ff = spawn(FFMPEG, args);
   activeFF.add(ff);
-  res.writeHead(200, {
-    "Content-Type": "video/mp4",
-    "Cache-Control": "no-store",
-    // AV-03: with accurate seek the stream really starts at `start`, so the
-    // client-side offset assumption (offsetRef = requested t) is now correct.
-    "X-GHG-Stream-Start": String(start),
+  /* Erst antworten, wenn wirklich Bild kommt ("moof" = erster Abschnitt; davor schreibt
+     ffmpeg nur den leeren Dateikopf). Vorher ging sofort „200 OK" hinaus; brach ffmpeg
+     gleich ab, sah das für den Player nach einem leeren Video aus statt nach einem
+     Fehler, und er blieb schwarz. */
+  let anfang = Buffer.alloc(0);
+  ff.stdout.on("data", function sammeln(stueck) {
+    anfang = Buffer.concat([anfang, stueck]);
+    if (res.destroyed || (!anfang.includes("moof") && anfang.length < 1_000_000)) return;
+    ff.stdout.off("data", sammeln);
+    res.writeHead(200, {
+      "Content-Type": "video/mp4",
+      "Cache-Control": "no-store",
+      // AV-03: with accurate seek the stream really starts at `start`, so the
+      // client-side offset assumption (offsetRef = requested t) is now correct.
+      "X-GHG-Stream-Start": String(start),
+    });
+    res.write(anfang);
+    ff.stdout.pipe(res, { end: false });
   });
-  ff.stdout.pipe(res);
   // AV-07: don't throw ffmpeg's stderr away — timestamp warnings like
   // "Non-monotonous DTS" or "invalid pts" are direct evidence of A/V-sync
   // trouble with a particular source file. Keep a small rolling buffer and
@@ -204,9 +234,19 @@ export function serveTranscode(req, res, row, { start = 0, quality = "original",
     if (code !== 0 && code !== null && errBuf.trim()) {
       console.error(`[transcode] ffmpeg exit ${code} bei "${row.path}" (t=${start}): ${errBuf.trim().slice(-500)}`);
     }
-    res.end();
+    /* Ein sauberes Ende (res.end) heißt für den Browser "Video zu Ende" — er
+       meldet "ended", und die nächste Folge startet mitten in der laufenden.
+       Nur ein erfolgreicher ffmpeg-Lauf darf so aufhören. Bei einem Abbruch
+       wird die Verbindung getrennt; der Player erkennt den Fehler und setzt an
+       derselben Stelle neu an. */
+    if (!res.headersSent && !res.destroyed) {
+      res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ error: code === 0 ? "Ab dieser Stelle enthält die Datei nichts mehr." : "Die Umwandlung ist fehlgeschlagen." }));
+    } else if (code === 0) res.end();
+    else res.destroy();
   });
   ff.on("error", () => {
+    activeFF.delete(ff);
     if (!res.headersSent) res.writeHead(500);
     res.end();
   });

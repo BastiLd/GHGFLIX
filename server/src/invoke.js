@@ -19,6 +19,11 @@ import {
   rememberShowIdentity, rememberMovieIdentity, zuordnungSofort,
 } from "./scanner.js";
 import { canDirectPlay, ffprobe } from "./stream.js";
+import { medium } from "./medium.js";
+import { stufenFuer } from "./qualitaet.js";
+import { spurenHolen } from "./spuren.js";
+import { standMerken } from "./stand.js";
+import { fileStem, mitTeil, parseEpisode } from "./parser.js";
 import * as tmdb from "./tmdb.js";
 import { asLocalRef, isLocalRef } from "./artwork.js";
 import * as ordnerwahl from "./ordnerwahl.js";
@@ -123,7 +128,7 @@ function episodeOut(r, showTitle = null) {
     episode: r.episode,
     episodeEnd: r.episode_end ?? null,
     path: r.path,
-    title: r.title ?? null,
+    title: mitTeil(r.title, r.teil),
     overview: r.overview ?? null,
     // TMDb-Standbild zuerst; sonst das lokal danebenliegende bzw. das aus dem
     // Video geschnittene Bild (Jellyfin-Verhalten) — nie mehr eine leere Kachel.
@@ -466,7 +471,7 @@ export async function handleInvoke(cmd, a = {}) {
            LEFT JOIN movies m ON pr.media_type='movie' AND m.id=pr.ref_id
            LEFT JOIN episodes e ON pr.media_type='episode' AND e.id=pr.ref_id
            LEFT JOIN shows s ON s.id=e.show_id
-           WHERE COALESCE(m.tmdb_id, s.tmdb_id) IS NOT NULL`,
+           WHERE COALESCE(m.tmdb_id, s.tmdb_id) IS NOT NULL AND COALESCE(e.teil,1)=1`,
         )
         .all();
       const up = d.prepare(
@@ -476,6 +481,9 @@ export async function handleInvoke(cmd, a = {}) {
            position=excluded.position, duration=excluded.duration, watched=excluded.watched, updated_at=excluded.updated_at`,
       );
       for (const r of rows) up.run(r.profile_id, r.media_type, r.tmdb_id, r.season, r.episode, r.position, r.duration, r.watched, r.updated_at);
+      // „Meine Liste" und alles ohne TMDb-Nummer: siehe stand.js
+      const ids = (tab) => d.prepare(`SELECT id FROM ${tab}`).all().map((r) => r.id);
+      standMerken(d, { filme: ids("movies"), folgen: ids("episodes"), serien: ids("shows") });
       // Bonusmaterial hängt an Serien-IDs, die gleich neu vergeben werden. Die
       // Handentscheidungen dazu (Tabelle zuordnung) bleiben — sie hängen am Pfad.
       d.exec("DELETE FROM episodes; DELETE FROM shows; DELETE FROM movies; DELETE FROM progress; DELETE FROM extras;");
@@ -530,7 +538,7 @@ export async function handleInvoke(cmd, a = {}) {
     case "get_show_detail": {
       const s = d.prepare("SELECT * FROM shows WHERE id=?").get(Number(a.id));
       if (!s) return null;
-      const eps = d.prepare("SELECT * FROM episodes WHERE show_id=? ORDER BY season, episode").all(s.id);
+      const eps = d.prepare("SELECT * FROM episodes WHERE show_id=? ORDER BY season, episode, COALESCE(teil,0)").all(s.id);
       const seasons = [];
       for (const e of eps) {
         let grp = seasons.find((x) => x.season === e.season);
@@ -572,7 +580,7 @@ export async function handleInvoke(cmd, a = {}) {
     }
     case "list_show_episodes":
       return d
-        .prepare("SELECT e.*, s.title show_title FROM episodes e JOIN shows s ON s.id=e.show_id WHERE e.show_id=? ORDER BY e.season, e.episode")
+        .prepare("SELECT e.*, s.title show_title FROM episodes e JOIN shows s ON s.id=e.show_id WHERE e.show_id=? ORDER BY e.season, e.episode, COALESCE(e.teil,0)")
         .all(Number(a.showId))
         .map((r) => episodeOut(r));
     case "search_episodes": {
@@ -776,6 +784,43 @@ export async function handleInvoke(cmd, a = {}) {
       }
       await enrichShow(s.id, s.tmdb_id).catch(() => {});
       return [zuweisung.length, eps.length];
+    }
+
+    /* Rückweg aus einem falsch gelaufenen Titel-Abgleich: wieder die Nummern aus den
+       Dateinamen, und die dauerhaften Platzierungen dieser Staffel löschen — sonst
+       stünde nach dem nächsten Scan alles wie vorher. Gegenstück zu commands.rs; am
+       Server fehlte der Befehl, der Knopf meldete „Unbekanntes Kommando". */
+    case "reset_episode_numbers_from_files": {
+      const showId = Number(a.showId), season = Number(a.season);
+      const eps = d.prepare("SELECT id, path, episode, teil FROM episodes WHERE show_id=? AND season=?").all(showId, season);
+      if (!eps.length) return [0, 0];
+      const ziel = new Map();
+      for (const e of eps) {
+        const r = parseEpisode(fileStem(basename(e.path)), basename(dirname(e.path)));
+        if (r && r.season === season && r.episode >= 1) ziel.set(e.id, r.episode);
+      }
+      if (!ziel.size) throw new Error("In den Dateinamen dieser Staffel steht keine Folgennummer (kein SxxEyy).");
+      // Zwei Dateien mit derselben Nummer: nur die erste bekommt sie (Teile einer
+      // aufgeteilten Folge dürfen sich die Nummer teilen).
+      const vergeben = new Set(), teil = new Map(eps.map((e) => [e.id, e.teil ?? 0]));
+      for (const [id, nr] of ziel) { const k = `${nr}:${teil.get(id)}`; if (vergeben.has(k)) ziel.delete(id); else vergeben.add(k); }
+      d.exec("BEGIN");
+      try {
+        for (const e of eps) {
+          d.prepare("DELETE FROM placements WHERE path=? OR path IN (SELECT path FROM episode_files WHERE episode_id=?)").run(e.path, e.id);
+          d.prepare("UPDATE episodes SET episode=-id WHERE id=?").run(e.id);
+        }
+        const setzen = d.prepare("UPDATE episodes SET episode=? WHERE id=?");
+        for (const [id, nr] of ziel) setzen.run(nr, id);
+        for (const e of eps) {
+          if (ziel.has(e.id)) continue;
+          let nr = Math.max(1, e.episode);
+          while (d.prepare("SELECT 1 FROM episodes WHERE show_id=? AND season=? AND episode=? AND id<>?").get(showId, season, nr, e.id)) nr++;
+          setzen.run(nr, e.id);
+        }
+        d.exec("COMMIT");
+      } catch (e) { d.exec("ROLLBACK"); throw e; }
+      return [eps.filter((e) => ziel.has(e.id) && ziel.get(e.id) !== e.episode).length, eps.length];
     }
 
     // ===== progress =====
@@ -1095,46 +1140,48 @@ export async function handleInvoke(cmd, a = {}) {
     // ===== playback (web player) =====
     case "play_info": {
       const path = String(a.path || "");
-      let row = d.prepare("SELECT 'movie' mt, * FROM movies WHERE path=?").get(path);
-      if (!row) row = d.prepare("SELECT 'episode' mt, * FROM episodes WHERE path=?").get(path);
-      if (!row) {
-        // Qualitätsvariante einer Folge (episode_files) → Folge dahinter finden
-        const f = d.prepare("SELECT episode_id FROM episode_files WHERE path=?").get(path);
-        if (f) row = d.prepare("SELECT 'episode' mt, * FROM episodes WHERE id=?").get(f.episode_id);
+      let typ = "movie", id = d.prepare("SELECT id FROM movies WHERE path=?").get(path)?.id, dateiId = null;
+      if (!id) { typ = "episode"; id = d.prepare("SELECT id FROM episodes WHERE path=?").get(path)?.id; }
+      if (!id) {
+        /* Qualitätsvariante einer Folge (episode_files). Ihre eigene Kennung
+           MUSS mit in die Adressen: Vorher zeigten sie auf die Folge, und der
+           Player spielte beim Wechsel der Version immer die Hauptdatei. */
+        const f = d.prepare("SELECT id, episode_id FROM episode_files WHERE path=?").get(path);
+        if (f) { id = f.episode_id; dateiId = f.id; }
       }
       // Bonusmaterial (Bloopers, Hinter den Kulissen …)
-      if (!row) row = d.prepare("SELECT 'extra' mt, * FROM extras WHERE path=?").get(path);
+      if (!id) { typ = "extra"; id = d.prepare("SELECT id FROM extras WHERE path=?").get(path)?.id; }
+      if (!id) throw new Error("Datei nicht in der Bibliothek: " + path);
+      const row = await medium(typ, id, dateiId);
       if (!row) throw new Error("Datei nicht in der Bibliothek: " + path);
-      if (!row.vcodec) {
-        const info = await ffprobe(path);
-        if (info) {
-          Object.assign(row, info);
-          const tabelle = row.mt === "movie" ? "movies" : row.mt === "extra" ? "extras" : "episodes";
-          d.prepare(`UPDATE ${tabelle} SET duration=?, vcodec=?, acodec=?, container=?, width=?, height=? WHERE id=?`)
-            .run(info.duration, info.vcodec, info.acodec, info.container, info.width, info.height, row.id);
-        }
-      }
-      // EIN ffprobe-Aufruf statt zwei (der zweite lief bisher immer zusätzlich)
-      const probe = row.audioStreams ? row : await ffprobe(path).catch(() => null);
-      const chapters = await probeChapters(path).catch(() => []);
+      if (row.size == null) throw new Error("Die Videodatei ist gerade nicht erreichbar. Ist die Festplatte oder das Netzlaufwerk am Server verbunden?");
+      const spuren = await spurenHolen(d, row.tabelle, row);
       // Sprite-Blatt für die Zeitleisten-Vorschau im Hintergrund vorbereiten
-      if (row.duration) ensureTrickplay(path, row.duration);
+      if (row.duration) ensureTrickplay(row.path, row.duration);
+      const f = row.datei ? `&f=${row.datei}` : "";
       return {
-        mediaType: row.mt,
+        mediaType: typ,
         id: row.id,
+        datei: row.datei,
         duration: row.duration ?? 0,
+        // Datenrate + sinnvolle Stufen für die (automatische) Qualitätswahl
+        kbps: row.kbps,
+        stufen: stufenFuer(row),
         direct: canDirectPlay(row),
-        directUrl: `/api/stream/${row.mt}/${row.id}?x=1`,
-        transcodeUrl: `/api/transcode/${row.mt}/${row.id}?x=1`,
+        directUrl: `/api/stream/${typ}/${row.id}?x=1${f}`,
+        transcodeUrl: `/api/transcode/${typ}/${row.id}?x=1${f}`,
         // Punkt 2: Safari/iOS spielen das fragmentierte MP4 von /api/transcode
         // nicht ab (schwarzes Bild) — für sie gibt es denselben Inhalt als HLS.
-        hlsUrl: `/api/hls/${row.mt}/${row.id}/master.m3u8?x=1`,
+        hlsUrl: `/api/hls/${typ}/${row.id}/master.m3u8?x=1${f}`,
         width: row.width ?? null,
         height: row.height ?? null,
         aspect: row.aspect ?? (row.width && row.height ? row.width / row.height : null),
-        audioStreams: probe?.audioStreams ?? [],
-        subtitleStreams: (probe?.subtitleStreams ?? []).filter((s) => !["hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle"].includes(s.codec ?? "")),
-        chapters,
+        audioStreams: spuren.audio.map((s) => ({ index: s.nr, lang: s.sprache, title: s.titel ?? null, codec: s.codec, name: s.name })),
+        // Eingebettete Textspuren UND Untertiteldateien neben dem Video. Die
+        // Dateien ("Folge.de.srt") zeigte bisher nur die Handy-App.
+        subtitleStreams: spuren.sub.filter((s) => s.text && !s.bild).map((s) => ({ index: s.nr ?? null, track: s.id, lang: s.sprache, title: s.titel ?? null, codec: s.codec, name: s.name, forced: !!s.erzwungen })),
+        untertitelUrl: `/api/untertitel/${typ}/${row.id}?x=1${f}`,
+        chapters: spuren.kapitel ?? [],
       };
     }
 

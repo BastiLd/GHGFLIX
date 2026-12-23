@@ -30,7 +30,8 @@
  * leere Anzeige zu erzeugen.
  */
 import { spawn } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, dirname, extname, join } from "node:path";
 import { erzeugeUntertitelCache } from "./untertitel-cache.js";
 
@@ -109,11 +110,11 @@ function spurName(s, art) {
 export function spurenLesen(pfad) {
   return new Promise((fertig) => {
     const p = spawn(FFPROBE, [
-      "-v", "quiet", "-print_format", "json", "-show_streams", pfad,
+      "-v", "quiet", "-print_format", "json", "-show_streams", "-show_chapters", pfad,
     ]);
     let aus = "";
     p.stdout.on("data", (d) => (aus += d));
-    p.on("error", () => fertig({ audio: [], sub: [] }));
+    p.on("error", () => fertig({ audio: [], sub: [], kapitel: [] }));
     p.on("close", () => {
       try {
         const j = JSON.parse(aus);
@@ -125,6 +126,7 @@ export function spurenLesen(pfad) {
             id: `a${i}`,
             name: spurName(s, "audio"),
             sprache: s.tags?.language ?? null,
+            titel: s.tags?.title ?? null,
             codec: s.codec_name ?? null,
             kanaele: s.channels ?? null,
             standard: !!s.disposition?.default,
@@ -138,6 +140,7 @@ export function spurenLesen(pfad) {
               id: `s${i}`,
               name: spurName(s, "sub"),
               sprache: s.tags?.language ?? null,
+              titel: s.tags?.title ?? null,
               codec,
               text: TEXT_FORMATE.has(codec),
               bild: BILD_FORMATE.has(codec),
@@ -146,9 +149,12 @@ export function spurenLesen(pfad) {
               quelle: "eingebettet",
             };
           });
-        fertig({ audio, sub });
+        // Kapitel kosten im selben Aufruf nichts extra und liefern Kapitelmenü
+        // und ein exaktes „Intro überspringen".
+        const kapitel = (j.chapters || []).map((c) => ({ title: c.tags?.title ?? null, time: parseFloat(c.start_time) || 0 }));
+        fertig({ audio, sub, kapitel });
       } catch {
-        fertig({ audio: [], sub: [] });
+        fertig({ audio: [], sub: [], kapitel: [] });
       }
     });
   });
@@ -181,6 +187,8 @@ export function externeUntertitel(videoPfad) {
       }
       const endung = extname(e.name).toLowerCase();
       if (!EXTERN_ENDUNGEN.includes(endung)) continue;
+      // .sub neben einer .idx ist VOBSUB: Bilder, kein Text.
+      if (endung === ".sub" && existsSync(voll.slice(0, -4) + ".idx")) continue;
       const name = basename(e.name, endung).toLowerCase();
       // Im Unterordner passt jeder Name, daneben muss der Stamm übereinstimmen
       if (tiefe === 0 && !name.startsWith(stamm)) continue;
@@ -257,27 +265,71 @@ const istVtt = (t) => /^﻿?WEBVTT/.test(String(t).trimStart());
  */
 export async function dateiAlsVtt(pfad) {
   const endung = extname(pfad).toLowerCase();
-  if (endung === ".ass" || endung === ".ssa") return await ffmpegNachVtt(["-i", pfad]);
   let roh;
-  try { roh = readFileSync(pfad, "utf8"); } catch { return null; }
-  if (istVtt(roh)) return roh;
+  try { roh = textLesen(readFileSync(pfad)); } catch { return null; }
+  if (endung === ".ass" || endung === ".ssa") return await ffmpegNachVtt(["-f", "ass", "-i", "pipe:0"], { eingabe: roh });
+  if (istVtt(roh)) return roh.trimStart().replace(/^\uFEFF/, "");
+  if (/^\s*\{\d+\}\{\d+\}/.test(roh)) return await ffmpegNachVtt(["-f", "microdvd", "-i", "pipe:0"], { eingabe: roh });
   return srtNachVtt(roh);
 }
 
-/** Eine eingebettete Spur über ffmpeg nach WebVTT holen. */
-export function eingebettetAlsVtt(videoPfad, nr) {
-  return untertitelCache(videoPfad, nr, () => ffmpegNachVtt(["-i", videoPfad, "-map", `0:s:${nr}`]));
+/**
+ * Text einer Untertiteldatei, egal wie sie gespeichert wurde.
+ *
+ * Viele deutsche .srt-Dateien stammen aus alten Windows-Programmen (Windows-1252).
+ * Als UTF-8 gelesen wurde aus „Schöne Grüße" „Sch\uFFFDne Gr\uFFFD\uFFFDe"; UTF-16-Dateien
+ * ergaben gar nichts. Gültiges UTF-8 ist kaum zufällig möglich, deshalb zuerst das.
+ */
+export function textLesen(puffer) {
+  if (puffer[0] === 0xff && puffer[1] === 0xfe) return new TextDecoder("utf-16le").decode(puffer);
+  if (puffer[0] === 0xfe && puffer[1] === 0xff) return new TextDecoder("utf-16be").decode(puffer);
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(puffer); }
+  catch { return new TextDecoder("windows-1252").decode(puffer); }
 }
 
-function ffmpegNachVtt(eingabeArgs) {
+/**
+ * Eine eingebettete Spur über ffmpeg nach WebVTT holen.
+ *
+ * ffmpeg muss dafür die ganze Datei lesen. Bei einem 20-GB-Film dauert das mehrere
+ * Minuten; früher wurde nach 60 Sekunden abgebrochen, und jeder neue Versuch begann
+ * wieder von vorn — solche Untertitel ließen sich NIE laden. Jetzt richtet sich die Frist
+ * nach der Größe, und ein Durchgang liest gleich alle Textspuren (`geschwister`).
+ */
+export function eingebettetAlsVtt(videoPfad, nr, geschwister = []) {
+  const alle = [...new Set([nr, ...geschwister])];
+  return untertitelCache(videoPfad, nr, async () => {
+    const fristMs = 60_000 + (groesse(videoPfad) / 20e6) * 1000;
+    if (alle.length > 1) {
+      const karte = await ffmpegAlleSpuren(videoPfad, alle, fristMs);
+      if (karte.has(nr)) return karte;
+    }
+    return ffmpegNachVtt(["-i", videoPfad, "-map", `0:s:${nr}`], { fristMs });
+  }, geschwister);
+}
+const groesse = (pfad) => { try { return statSync(pfad).size; } catch { return 0; } };
+
+/** Mehrere Textspuren in EINEM Lesedurchgang. Leere Map, wenn etwas nicht klappt. */
+async function ffmpegAlleSpuren(videoPfad, nummern, fristMs) {
+  const ordner = mkdtempSync(join(tmpdir(), "ghgflix-ut-"));
+  try {
+    const ziele = nummern.map((nr) => [nr, join(ordner, `${nr}.vtt`)]);
+    await ffmpegNachVtt(["-i", videoPfad], { fristMs, ausgabe: ziele.flatMap(([nr, ziel]) => ["-map", `0:s:${nr}`, "-f", "webvtt", ziel]) });
+    return new Map(ziele.filter(([, ziel]) => existsSync(ziel)).map(([nr, ziel]) => [nr, readFileSync(ziel, "utf8")]));
+  } catch { return new Map(); }
+  finally { rmSync(ordner, { recursive: true, force: true }); }
+}
+
+function ffmpegNachVtt(eingabeArgs, { eingabe = null, ausgabe = ["-f", "webvtt", "pipe:1"], fristMs = 60_000 } = {}) {
   return new Promise((fertig) => {
     let erledigt = false, timeout;
     const beenden = (wert) => { if (erledigt) return; erledigt = true; clearTimeout(timeout); fertig(wert); };
     const ff = spawn(FFMPEG, [
       "-hide_banner", "-loglevel", "error",
       ...eingabeArgs,
-      "-f", "webvtt", "pipe:1",
+      ...ausgabe,
     ]);
+    ff.stdin.on("error", () => {}); // ffmpeg schon beendet, während noch geschrieben wird
+    ff.stdin.end(eingabe ?? undefined);
     let aus = "";
     let fehler = "";
     ff.stdout.on("data", (d) => (aus += d));
@@ -290,7 +342,6 @@ function ffmpegNachVtt(eingabeArgs) {
       }
       beenden(aus);
     });
-    // Eine große 4K-MKV benötigt beim ersten Lesen länger als 25 Sekunden.
     // Unter Windows startet Chocolatey einen Wrapper: nur diesen zu beenden
     // ließ bisher FFmpeg weiterlaufen und die HTTP-Anfrage endlos warten.
     timeout = setTimeout(() => {
@@ -299,7 +350,7 @@ function ffmpegNachVtt(eingabeArgs) {
         kill.on("error", () => { try { ff.kill(); } catch {} });
       } else { try { ff.kill("SIGKILL"); } catch {} }
       beenden(null);
-    }, 60000);
+    }, fristMs);
     timeout.unref?.();
   });
 }
@@ -311,14 +362,33 @@ function ffmpegNachVtt(eingabeArgs) {
  * Das Ergebnis geht unverändert an die Apps.
  */
 export async function alleSpuren(videoPfad) {
-  const { audio, sub } = await spurenLesen(videoPfad);
+  const { audio, sub, kapitel } = await spurenLesen(videoPfad);
   const extern = externeUntertitel(videoPfad);
   // Externe Dateien bekommen fortlaufende Kennungen hinter den eingebetteten
   extern.forEach((e, i) => { e.id = "d" + i; });
   return {
     audio,
     sub: [...sub, ...extern],
+    kapitel: kapitel ?? [],
   };
+}
+
+/** Gespeicherte Spuren verwenden oder einmal ermitteln und merken. Stände ohne
+ *  Kapitel (vor 3.8.0) werden dabei nachgeholt.
+ *
+ *  Untertiteldateien neben dem Video werden dagegen jedes Mal frisch gesucht (das ist
+ *  nur ein Blick in den Ordner): Eine nachträglich dazugelegte .srt tauchte sonst nie auf. */
+export async function spurenHolen(db, tabelle, row) {
+  const da = spurenLaden(row);
+  if (da?.kapitel) return { ...da, sub: [...da.sub.filter((s) => s.quelle !== "datei"), ...externeUntertitel(row.path)] };
+  const neu = await alleSpuren(row.path);
+  // Eine gerade nicht lesbare Datei darf den bekannten Stand nicht leeren.
+  if (da && !neu.audio.length && !neu.sub.length) return { ...da, kapitel: [] };
+  // Nichts gefunden heißt meist: Die Datei wird gerade noch kopiert. Das nicht merken,
+  // sonst bliebe das Sprachmenü für immer leer.
+  if (!neu.audio.length && !neu.sub.length) return neu;
+  spurenSpeichern(db, tabelle, row.rowId ?? row.id, neu);
+  return neu;
 }
 
 /** Merkt sich Spuren als JSON in der Datenbank, damit ffprobe nicht bei

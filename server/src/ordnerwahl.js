@@ -112,17 +112,13 @@ export function preview(rootRaw) {
   for (const f of walk(root)) {
     if (!isVideo(f.name)) continue;
     const stem = fileStem(f.name);
-    if (isJunkClip(stem)) {
-      skipped++;
-      continue;
-    }
     let size = 0;
     try {
       size = statSync(f.path).size;
     } catch {
       continue;
     }
-    if (size < MIN_VIDEO_BYTES) {
+    if (size < MIN_VIDEO_BYTES || isJunkClip(stem, size)) {
       skipped++;
       continue;
     }

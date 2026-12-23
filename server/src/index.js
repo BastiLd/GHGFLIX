@@ -11,9 +11,13 @@ import { fileURLToPath } from "node:url";
 import { openDb, getSetting, setSetting, settingOr, listLibraries, addLibrary, removeLibrary, resolveProfile } from "./db.js";
 import { listServerProfiles, saveServerProfile, recordFavorite, favoriteStates, applyFavoriteStates } from './profile.js';
 import { scanLibrary, scanState, removeLibraryContent, detectLibraries, BROWSE_ROOTS, primaryRoot, isSystemDir } from "./scanner.js";
-import { canDirectPlay, ffprobe, killAllTranscodes, serveFile, serveTranscode } from "./stream.js";
-import { alleHlsBeenden, haeppchenListe, haeppchenSenden, istAppleClient, masterPlaylist, sitzung, sitzungStarten } from "./hls.js";
-import { alleSpuren, dateiAlsVtt, eingebettetAlsVtt, spurenLaden, spurenSpeichern } from "./spuren.js";
+import { canDirectPlay, killAllTranscodes, serveFile, serveTranscode } from "./stream.js";
+import { senden } from "./senden.js";
+import { mitTeil } from "./parser.js";
+import { medium, mediumZeile } from "./medium.js";
+import { stufenFuer } from "./qualitaet.js";
+import { alleHlsBeenden, haeppchenListe, haeppchenSenden, hlsVerlassen, istAppleClient, masterPlaylist, sitzung, sitzungStarten } from "./hls.js";
+import { dateiAlsVtt, eingebettetAlsVtt, spurenHolen } from "./spuren.js";
 import { kopplungsSeite, loeseKopplungEin, pruefeKopplung, starteKopplung } from "./koppeln.js";
 import { cachedImage, tmdbEnabled } from "./tmdb.js";
 import * as supabase from "./supabase.js";
@@ -36,7 +40,7 @@ const SERVER_ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 const WEBAPP_DIR = process.env.GHGFLIX_WEB_DIR ? resolve(process.env.GHGFLIX_WEB_DIR) : join(SERVER_ROOT, "webapp");
 const LEGACY_DIR = join(SERVER_ROOT, "web");
 const WEB_DIR = existsSync(join(WEBAPP_DIR, "index.html")) ? WEBAPP_DIR : LEGACY_DIR;
-const VERSION = "3.7.0";
+const VERSION = "3.8.0";
 
 const db = openDb();
 accounts.initializeAccounts();
@@ -49,32 +53,53 @@ const SERVER_ID = getSetting("server_id");
 
 // ── auth ────────────────────────────────────────────────────────────────────
 // Optional: set GHGFLIX_PASSWORD (env or setting). Tokens survive restarts.
-// SEC-003: tokens expire after 180 days (verlorene/verkaufte Geräte behalten
-// keinen ewig gültigen Zugang). Altes Format (Array aus Strings) wird migriert.
+// SEC-003: tokens expire 180 days after their last USE (verlorene/verkaufte
+// Geräte behalten keinen ewig gültigen Zugang, ein täglich benutztes Handy wird
+// aber nicht mitten in der Folge abgemeldet). Altes Format wird migriert.
 const password = () => settingOr("password", "GHGFLIX_PASSWORD", "");
-const TOKEN_TTL_MS = 180 * 24 * 60 * 60 * 1000;
-const tokens = new Map(); // token → createdAt (ms)
+const DAY_MS = 24 * 60 * 60 * 1000;
+const TOKEN_TTL_MS = 180 * DAY_MS;
+const TOKEN_MAX = 200;
+const tokens = new Map(); // token → lastUsedAt (ms), älteste Nutzung zuerst
 try {
   for (const t of JSON.parse(getSetting("auth_tokens") || "[]")) {
     if (Array.isArray(t)) tokens.set(String(t[0]), Number(t[1]) || Date.now());
     else tokens.set(String(t), Date.now());
   }
 } catch {}
-const saveTokens = () => setSetting("auth_tokens", JSON.stringify([...tokens.entries()].slice(-50)));
+const saveTokens = () => {
+  // Obergrenze nach letzter Nutzung. Vorher flog bei der 51. Anmeldung das
+  // älteste Token raus — auch wenn der Fernseher es gerade benutzte.
+  while (tokens.size > TOKEN_MAX) tokens.delete(tokens.keys().next().value);
+  setSetting("auth_tokens", JSON.stringify([...tokens.entries()]));
+};
+/** Nutzung vermerken: höchstens einmal am Tag schreiben, ans Ende rücken. */
+function touchToken(t) {
+  const now = Date.now();
+  if (now - tokens.get(t) < DAY_MS) return;
+  tokens.delete(t); tokens.set(t, now);
+  saveTokens();
+}
+const tokenValid = (t) => tokens.has(t) && Date.now() - tokens.get(t) <= TOKEN_TTL_MS;
 
 function authed(req, url) {
   if (!password()) return true;
   const h = req.headers.authorization || "";
   const t = h.startsWith("Bearer ") ? h.slice(7) : url.searchParams.get("token") || "";
   const session = accounts.sessionFor(t);
-  if (session) return [...tokens].some(([serverToken,born]) => accounts.digest(serverToken) === session.server_token_hash && Date.now()-born <= TOKEN_TTL_MS);
-  const born = tokens.get(t);
-  if (born == null) return false;
-  if (Date.now() - born > TOKEN_TTL_MS) {
+  if (session) {
+    const serverToken = [...tokens.keys()].find((x) => accounts.digest(x) === session.server_token_hash);
+    if (!serverToken || !tokenValid(serverToken)) return false;
+    touchToken(serverToken);
+    return true;
+  }
+  if (!tokens.has(t)) return false;
+  if (!tokenValid(t)) {
     tokens.delete(t);
     saveTokens();
     return false;
   }
+  touchToken(t);
   return true;
 }
 
@@ -98,12 +123,20 @@ const json = (res, data, status = 200) => {
  */
 const readBody = (req) =>
   new Promise((resolve, reject) => {
-    let buf = "";
+    let buf = "", zuGross = false;
+    req.on("error", reject);
     req.on("data", (d) => {
+      if (zuGross) return;
       buf += d;
-      if (buf.length > 10_000_000) reject(new Error("body too large"));
+      if (buf.length <= 10_000_000) return;
+      // Wirklich aufhören: Vorher wurde weiter gesammelt, bis der Speicher voll war und
+      // der Server abstürzte — ganz ohne Anmeldung.
+      zuGross = true; buf = "";
+      reject(Object.assign(new Error("Anfrage zu groß"), { status: 413 }));
+      req.pause();
     });
     req.on("end", () => {
+      if (zuGross) return;
       if (!buf) return resolve({});
       const art = String(req.headers["content-type"] || "");
       if (art.includes("x-www-form-urlencoded")) {
@@ -127,9 +160,30 @@ const readBody = (req) =>
 
 // "extra" = Bonusmaterial einer Serie (Tabelle extras) — spielt über dieselben
 // Wege wie Filme und Folgen, hat aber keinen Fortschritt.
-const mediaRow = (type, id) =>
-  db.prepare(`SELECT * FROM ${type === "movie" ? "movies" : type === "extra" ? "extras" : "episodes"} WHERE id = ?`).get(id);
-const tabelleVon = (type) => (type === "movie" ? "movies" : type === "extra" ? "extras" : "episodes");
+const mediaRow = (type, id) => mediumZeile(type, id);
+/** `f=<episode_files.id>` wählt eine Qualitätsvariante derselben Folge. */
+const variante = (url) => parseInt(url.searchParams.get("f") || "", 10) || null;
+
+/* Prüfdaten für die Geschwindigkeitsmessung der Apps. Zufall, damit unterwegs
+   nichts komprimiert wird und ein langsames Netz schnell aussehen lässt. */
+const MESSDATEN = randomBytes(1024 * 1024);
+
+/**
+ * Intro-Bereich einer Folge: eigenes Kapitel "Intro" → an der Folge gemerkt →
+ * an der Serie gemerkt. Kein geratener Wert: Ohne Angabe gibt es keinen Knopf,
+ * denn blind 85 Sekunden zu überspringen schneidet den Anfang der Folge ab.
+ */
+function introFenster(db, folge, kapitel) {
+  const i = kapitel.findIndex((k) => /intro|opening|\bop\b|vorspann|titelsong|theme song/i.test(k.title || ""));
+  if (i >= 0) {
+    const start = kapitel[i].time, ende = kapitel[i + 1]?.time;
+    if (ende > start + 2) return { start, end: ende };
+  }
+  for (const r of [folge, db.prepare("SELECT intro_start, intro_end FROM shows WHERE id=?").get(folge.show_id)]) {
+    if (r?.intro_start != null && r.intro_end > r.intro_start + 2) return { start: r.intro_start, end: r.intro_end };
+  }
+  return null;
+}
 
 /** Rohes Bearer-/Query-Token der Anfrage (für Bild-URLs ohne Header). */
 function bearerToken(req, url) {
@@ -188,9 +242,9 @@ function isAllowedImage(file) {
  * daneben. Fehlt sie (Datei von Hand kopiert), meldet der Server null und
  * die Apps bieten das Update schlicht ohne Versionsvergleich an.
  */
-function apkVersion() {
-  const datei = apkPath();
-  if (!datei) return null;
+function apkVersion(tv = false) {
+  const datei = apkPath(tv);
+  if (!datei || !beidateiGilt(datei, ".version")) return null;
   try {
     const v = readFileSync(datei + ".version", "utf8").trim();
     return /^[\d.]+$/.test(v) ? v : null;
@@ -211,11 +265,11 @@ function apkVersion() {
  * sie (Datei von Hand kopiert), wird sie beim ersten Abruf nachgeholt: bei
  * 60 MB dauert das den Bruchteil einer Sekunde, danach steht sie in der Datei.
  */
-function apkHash() {
-  const datei = apkPath();
+function apkHash(tv = false) {
+  const datei = apkPath(tv);
   if (!datei) return null;
   try {
-    const h = readFileSync(datei + ".sha256", "utf8").trim();
+    const h = beidateiGilt(datei, ".sha256") ? readFileSync(datei + ".sha256", "utf8").trim() : "";
     if (/^[0-9a-f]{64}$/.test(h)) return h;
   } catch { /* noch nicht berechnet — unten nachholen */ }
   try {
@@ -227,28 +281,50 @@ function apkHash() {
   }
 }
 
-function apkPath() {
-  const candidates = [
-    join(process.env.DATA_DIR || "/data", "apk", "GHGFlix.apk"),
-    join(process.env.DATA_DIR || "/data", "apk", "ghgflix.apk"),
-    join(SERVER_ROOT, "apk", "GHGFlix.apk"),
-  ];
-  for (const f of candidates) {
-    try {
-      if (statSync(f).isFile()) return f;
-    } catch {
-      /* nicht da */
-    }
+/** Wurde die APK danach von Hand ausgetauscht, beschreiben Version und Prüfsumme daneben
+ *  noch die alte: Handys sahen dann kein Update, und die Prüfsumme passte nie. */
+function beidateiGilt(datei, endung) {
+  try { return statSync(datei + endung).mtimeMs >= statSync(datei).mtimeMs; } catch { return false; }
+}
+
+/** Hinterlegte App-Datei. Handy und Fernseher haben getrennte Pakete: Die Handy-App hat
+ *  am Fernseher keinen Eintrag im Startmenü und ist dort „installiert, aber nirgends". */
+function apkPath(tv = false) {
+  const ordner = join(process.env.DATA_DIR || "/data", "apk");
+  const kandidaten = tv
+    ? [join(ordner, "GHGFlix-TV.apk")]
+    : [join(ordner, "GHGFlix.apk"), join(ordner, "ghgflix.apk"), join(SERVER_ROOT, "apk", "GHGFlix.apk")];
+  for (const f of kandidaten) {
+    try { if (statSync(f).isFile()) return f; } catch { /* nicht da */ }
   }
   // beliebige .apk im Daten-Ordner akzeptieren (falls anders benannt)
   try {
-    const dir = join(process.env.DATA_DIR || "/data", "apk");
-    const hit = readdirSync(dir).find((f) => f.toLowerCase().endsWith(".apk"));
-    if (hit) return join(dir, hit);
-  } catch {
-    /* Ordner fehlt */
-  }
+    const hit = readdirSync(ordner).find((f) => f.toLowerCase().endsWith(".apk") && /tv/i.test(f) === tv);
+    if (hit) return join(ordner, hit);
+  } catch { /* Ordner fehlt */ }
   return null;
+}
+
+/* Liegt keine App-Datei auf dem Server, führt /apk (bzw. /apk/tv) zur neuesten
+   Veröffentlichung. So genügt am Fernseher immer dieselbe kurze Adresse, ohne dass
+   vorher jemand eine Datei hochladen muss. */
+const veroeffentlicht = { um: 0, apk: {} };
+async function neuesteApk(tv) {
+  if (Date.now() - veroeffentlicht.um > 30 * 60_000) {
+    veroeffentlicht.um = Date.now();
+    try {
+      const r = await fetch("https://api.github.com/repos/BastiLd/GHGFLIX/releases/latest", {
+        headers: { Accept: "application/vnd.github+json", "User-Agent": "GHGFlix-Server" }, signal: AbortSignal.timeout(8000),
+      });
+      const dateien = r.ok ? (await r.json()).assets || [] : [];
+      const finde = (muster) => dateien.map((a) => a.browser_download_url).find((u) => muster.test(String(u)));
+      veroeffentlicht.apk = {
+        tv: finde(/^https:\/\/github\.com\/BastiLd\/GHGFLIX\/releases\/download\/[^/]+\/GHGFlix-TV-[\d.]+\.apk$/),
+        handy: finde(/^https:\/\/github\.com\/BastiLd\/GHGFLIX\/releases\/download\/[^/]+\/GHGFlix-Mobile-[\d.]+\.apk$/),
+      };
+    } catch { veroeffentlicht.um = Date.now() - 29 * 60_000; /* gleich noch einmal versuchen dürfen */ }
+  }
+  return veroeffentlicht.apk[tv ? "tv" : "handy"] ?? null;
 }
 
 /**
@@ -279,7 +355,8 @@ function progressAsTmdb(profileId, since = 0) {
        LEFT JOIN movies m ON pr.media_type='movie' AND m.id = pr.ref_id
        LEFT JOIN episodes e ON pr.media_type='episode' AND e.id = pr.ref_id
        LEFT JOIN shows s ON s.id = e.show_id
-       WHERE pr.profile_id = ? AND pr.updated_at > ? AND COALESCE(m.tmdb_id, s.tmdb_id) IS NOT NULL`,
+       WHERE pr.profile_id = ? AND pr.updated_at > ? AND COALESCE(m.tmdb_id, s.tmdb_id) IS NOT NULL
+         AND COALESCE(e.teil,1) = 1 -- weitere Teile kennt TMDb nicht`,
     )
     .all(profileId, since);
 }
@@ -341,21 +418,21 @@ function serveStatic(res, urlPath) {
       return;
     }
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    const st = createReadStream(index);
-    st.on("error", () => res.end());
-    st.pipe(res);
-    return;
+    return senden(createReadStream(index), res);
   }
   res.writeHead(200, {
     "Content-Type": STATIC_MIME[extname(file)] || "application/octet-stream",
     "Cache-Control": ["/index.html", "/sw.js", "/manifest.webmanifest", "/build-info.json"].includes(rel) ? "no-cache" : "public, max-age=3600",
   });
-  createReadStream(file).pipe(res);
+  senden(createReadStream(file), res);
 }
 
 // ── request handling ────────────────────────────────────────────────────────
 async function handle(req, res) {
-  const url = new URL(req.url, "http://x");
+  // "//" oder "http://[" sind keine gültigen Adressen. Die Ausnahme daraus beendete den
+  // ganzen Server — jeder, der den Port erreichte, konnte ihn so abschalten.
+  let url;
+  try { url = new URL(req.url, "http://x"); } catch { return res.writeHead(400).end(); }
   const p = url.pathname;
 
   res.setHeader("Access-Control-Allow-Origin", "*"); // desktop app + Expo dev
@@ -392,11 +469,14 @@ async function handle(req, res) {
     const file = join(LEGACY_DIR, "install.html");
     if (!existsSync(file)) return res.writeHead(404).end();
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache" });
-    return createReadStream(file).pipe(res);
+    return senden(createReadStream(file), res);
   }
-  if (p === "/apk" || p === "/GHGFlix.apk" || p === "/ghgflix.apk" || p === "/api/apk/download") {
-    const file = apkPath();
+  const fuerTv = p === "/apk/tv" || url.searchParams.get("tv") === "1";
+  if (["/apk", "/apk/tv", "/GHGFlix.apk", "/ghgflix.apk", "/api/apk/download"].includes(p)) {
+    const file = apkPath(fuerTv);
     if (!file) {
+      const extern = await neuesteApk(fuerTv);
+      if (extern) return res.writeHead(302, { Location: extern, "Cache-Control": "no-store" }).end();
       res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
       return res.end("Noch keine App-Datei hinterlegt. Anleitung: " + "/app");
     }
@@ -404,23 +484,24 @@ async function handle(req, res) {
     res.writeHead(200, {
       "Content-Type": "application/vnd.android.package-archive",
       "Content-Length": st.size,
-      "Content-Disposition": 'attachment; filename="GHGFlix.apk"',
+      "Content-Disposition": `attachment; filename="GHGFlix${fuerTv ? "-TV" : ""}.apk"`,
       "Cache-Control": "no-cache",
     });
-    return createReadStream(file).pipe(res);
+    return senden(createReadStream(file), res);
   }
   if (p === "/api/apk/status") {
-    const file = apkPath();
+    const file = apkPath(fuerTv);
     if (!file) return json(res, { available: false, canUpload: !!password() });
     const st = statSync(file);
     return json(res, {
       available: true,
-      version: apkVersion(),
+      version: apkVersion(fuerTv),
+      geraet: fuerTv ? "tv" : "handy",
       sizeMb: (st.size / 1024 / 1024).toFixed(1),
       bytes: st.size,
-      sha256: apkHash(),
+      sha256: apkHash(fuerTv),
       modified: new Date(st.mtimeMs).toLocaleDateString("de-DE"),
-      url: "/api/apk/download",
+      url: fuerTv ? "/apk/tv" : "/api/apk/download",
       canUpload: !!password(),
     });
   }
@@ -484,9 +565,11 @@ async function handle(req, res) {
     if (!authed(req, url)) return json(res, { error: "unauthorized" }, 401);
     const uploader=accounts.sessionFor(bearerToken(req,url));
     if (!uploader) return json(res,{error:'Bitte mit deinem Account anmelden.',code:'account_required'},401);
-    requireAdmin(uploader,accounts.activeProfile(uploader));
+    // Das Upload-Skript meldet sich nur an und wählt kein Profil. Ist eines aktiv, darf es
+    // kein Kinderprofil sein.
+    requireAdmin(uploader, uploader.profile_id ? accounts.activeProfile(uploader) : null);
     const dir = join(process.env.DATA_DIR || "/data", "apk");
-    const target = join(dir, "GHGFlix.apk");
+    const target = join(dir, fuerTv ? "GHGFlix-TV.apk" : "GHGFlix.apk");
     const tmp = target + ".teil";
     try {
       mkdirSync(dir, { recursive: true });
@@ -496,17 +579,24 @@ async function handle(req, res) {
     return new Promise((resolve) => {
       let bytes = 0;
       let magicOk = null;
+      let abgebrochen = false;
       const out = createWriteStream(tmp);
       const abbruch = (msg, code = 400) => {
-        try {
-          out.destroy();
-          rmSync(tmp, { force: true });
-        } catch { /* egal */ }
-        req.destroy();
-        json(res, { error: msg }, code);
+        if (abgebrochen) return;
+        abgebrochen = true;
+        req.unpipe(out);
+        out.destroy();
+        try { rmSync(tmp, { force: true }); } catch { /* egal */ }
+        /* Erst antworten, dann trennen: Früher wurde die Verbindung zuerst gekappt, und
+           statt „Das ist keine APK-Datei" stand im Skript nur „Verbindung unterbrochen". */
+        res.setHeader("Connection", "close");
+        if (!res.destroyed) json(res, { error: msg }, code);
+        req.resume();
+        setTimeout(() => req.destroy(), 1500).unref();
         resolve();
       };
       req.on("data", (chunk) => {
+        if (abgebrochen) return;
         // Eine APK ist ein ZIP: die ersten beiden Bytes sind "PK".
         if (magicOk === null && chunk.length >= 2) {
           magicOk = chunk[0] === 0x50 && chunk[1] === 0x4b;
@@ -542,7 +632,7 @@ async function handle(req, res) {
         } catch { /* dann wird sie beim ersten Abruf nachgeholt */ }
 
         console.log(`[apk] neue App-Datei abgelegt (${(bytes / 1024 / 1024).toFixed(1)} MB${version ? ", Version " + version : ""})`);
-        json(res, { ok: true, version: version || null, sizeMb: (bytes / 1024 / 1024).toFixed(1), url: "/apk" });
+        json(res, { ok: true, version: version || null, sizeMb: (bytes / 1024 / 1024).toFixed(1), url: fuerTv ? "/apk/tv" : "/apk" });
         resolve();
       });
     });
@@ -606,6 +696,7 @@ async function handle(req, res) {
       ? accounts.loginAccount(body,serverHash) : accounts.registerAccount(body,serverHash,p.endsWith('/setup'))));
   }
   if (!session) return json(res,{error:'Bitte mit deinem persönlichen Account anmelden.',code:'account_required'},401);
+  accounts.touchSession(session);
   return accountContext.run({accountId:session.account_id},()=>handleAccount(req,res,url,session));
 }
 async function handleAccount(req,res,url,session) {
@@ -645,12 +736,12 @@ async function handleAccount(req,res,url,session) {
   if ((m = p.match(/^\/api\/shows\/(\d+)$/))) {
     const show = db.prepare("SELECT * FROM shows WHERE id = ?").get(+m[1]);
     if (!show) return json(res, { error: "not found" }, 404);
-    const eps = db.prepare("SELECT * FROM episodes WHERE show_id = ? ORDER BY season, episode").all(show.id);
+    const eps = db.prepare("SELECT * FROM episodes WHERE show_id = ? ORDER BY season, episode, COALESCE(teil,0)").all(show.id);
     const seasons = [];
     for (const e of eps) {
       let s = seasons.find((x) => x.season === e.season);
       if (!s) seasons.push((s = { season: e.season, episodes: [] }));
-      s.episodes.push(withArt(e));
+      s.episodes.push(withArt({ ...e, title: mitTeil(e.title, e.teil) }));
     }
     // Punkt 3: Kinofilme dieser Serie — die Handy-App zeigt sie als eigenen
     // Reiter neben den Staffeln und den Specials.
@@ -777,15 +868,22 @@ async function handleAccount(req,res,url,session) {
   }
 
   // ── playback ──
+  /* Geschwindigkeitsmessung für "Qualität: Automatisch". Geht bewusst durch die
+     Anmeldung — sonst könnte jeder Fremde die Leitung des Servers belegen. */
+  if (p === "/api/messung") {
+    const kb = Math.min(4096, Math.max(16, parseInt(url.searchParams.get("kb") || "256", 10) || 256));
+    res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": kb * 1024, "Cache-Control": "no-store, no-transform" });
+    for (let rest = kb * 1024; rest > 0; rest -= MESSDATEN.length) res.write(rest >= MESSDATEN.length ? MESSDATEN : MESSDATEN.subarray(0, rest));
+    return res.end();
+  }
   if ((m = p.match(/^\/api\/play\/(movie|episode|extra)\/(\d+)$/))) {
-    const row = mediaRow(m[1], +m[2]);
+    const row = await medium(m[1], +m[2], variante(url));
     if (!row) return json(res, { error: "not found" }, 404);
-    if (!row.vcodec) {
-      const info = await ffprobe(row.path);
-      if (info) Object.assign(row, info);
+    if (row.size == null) {
+      return json(res, { error: "Die Videodatei ist gerade nicht erreichbar. Ist die Festplatte oder das Netzlaufwerk am Server verbunden?", code: "file_missing" }, 404);
     }
     const token = url.searchParams.get("token");
-    const tq = token ? `&token=${token}` : "";
+    const tq = (row.datei ? `&f=${row.datei}` : "") + (token ? `&token=${token}` : "");
     const direct = canDirectPlay(row);
     // Sprite-Blatt für die Vorschau schon mal im Hintergrund bauen lassen
     if (row.duration) ensureTrickplay(row.path, row.duration);
@@ -794,13 +892,17 @@ async function handleAccount(req,res,url,session) {
        gespeichert; danach kommen sie ohne ffprobe aus der Datenbank. Findet
        sich nichts (Datei geloescht, ffprobe fehlt), bleiben die Listen leer
        und die Apps zeigen die Auswahl schlicht nicht an. */
-    let spuren = spurenLaden(row);
-    if (!spuren) {
-      spuren = await alleSpuren(row.path);
-      spurenSpeichern(db, tabelleVon(m[1]), row.id, spuren);
-    }
+    const spuren = await spurenHolen(db, row.tabelle, row);
+    const kapitel = spuren.kapitel ?? [];
     return json(res, {
       duration: row.duration,
+      // Datenrate + sinnvolle Stufen: Grundlage der Qualitätsauswahl und der
+      // automatischen Anpassung an die Verbindung (siehe src/qualitaet.js).
+      kbps: row.kbps,
+      stufen: stufenFuer(row),
+      messUrl: `/api/messung?x=1${token ? `&token=${token}` : ""}`,
+      kapitel,
+      intro: m[1] === "episode" ? introFenster(db, row, kapitel) : null,
       direct,
       vcodec: row.vcodec,
       acodec: row.acodec,
@@ -835,42 +937,56 @@ async function handleAccount(req,res,url,session) {
      ?track=s0  eingebettete Spur Nummer 0
      ?track=d1  Untertiteldatei Nummer 1 neben dem Video            */
   if ((m = p.match(/^\/api\/untertitel\/(movie|episode|extra)\/(\d+)$/))) {
-    const row = mediaRow(m[1], +m[2]);
+    const row = await medium(m[1], +m[2], variante(url));
     if (!row) return json(res, { error: "not found" }, 404);
     const kennung = String(url.searchParams.get("track") || "");
 
-    let spuren = spurenLaden(row);
-    if (!spuren) {
-      spuren = await alleSpuren(row.path);
-      spurenSpeichern(db, tabelleVon(m[1]), row.id, spuren);
-    }
+    const spuren = await spurenHolen(db, row.tabelle, row);
     const spur = (spuren.sub || []).find((x) => x.id === kennung);
     if (!spur) return json(res, { error: "Diese Untertitelspur gibt es nicht" }, 404);
     if (spur.bild) {
       return json(res, { error: "Bild-Untertitel (PGS/VOBSUB) enthalten keinen Text" }, 415);
     }
 
-    const vtt = spur.quelle === "datei"
-      ? await dateiAlsVtt(spur.datei)
-      : await eingebettetAlsVtt(row.path, spur.nr);
+    const textspuren = spuren.sub.filter((x) => x.text && x.quelle !== "datei").map((x) => x.nr);
+    const arbeit = spur.quelle === "datei" ? dateiAlsVtt(spur.datei) : eingebettetAlsVtt(row.path, spur.nr, textspuren);
+    /* Bei sehr großen Dateien dauert das Herausholen Minuten. Apps ab 3.8.0 (warten=1)
+       bekommen nach 15 Sekunden Bescheid und fragen wieder nach; die Arbeit läuft
+       weiter. Ältere warten wie bisher auf die Antwort. */
+    if (url.searchParams.get("warten") === "1") {
+      const NOCH_NICHT = Symbol();
+      let uhr;
+      const zuerst = await Promise.race([arbeit, new Promise((r) => { uhr = setTimeout(() => r(NOCH_NICHT), 15_000); })]);
+      clearTimeout(uhr);
+      if (zuerst === NOCH_NICHT) {
+        arbeit.catch(() => {});
+        res.setHeader("Retry-After", "4");
+        return json(res, { status: "wird vorbereitet" }, 202);
+      }
+    }
+    const vtt = await arbeit;
 
     if (!vtt) return json(res, { error: "Untertitel konnten nicht gelesen werden" }, 500);
     res.writeHead(200, {
       "Content-Type": "text/vtt; charset=utf-8",
-      // Untertitel aendern sich nicht — einen Tag zwischenspeichern lassen
-      "Cache-Control": "public, max-age=86400",
+      // Eine Datei neben dem Film kann jemand nachbessern — deshalb nur eine Stunde.
+      "Cache-Control": "private, max-age=3600",
     });
     return res.end(vtt);
   }
 
   if ((m = p.match(/^\/api\/stream\/(movie|episode|extra)\/(\d+)$/))) {
-    const row = mediaRow(m[1], +m[2]);
+    const row = await medium(m[1], +m[2], variante(url));
     if (!row) return res.writeHead(404).end();
     return serveFile(req, res, row.path);
   }
   if ((m = p.match(/^\/api\/transcode\/(movie|episode|extra)\/(\d+)$/))) {
-    const row = mediaRow(m[1], +m[2]);
+    const row = await medium(m[1], +m[2], variante(url));
     if (!row) return res.writeHead(404).end();
+    /* Reißt die Verbindung ab, fragt Chrome mit „ab Byte N" nach. Einen laufend erzeugten
+       Strom gibt es aber kein zweites Mal: Statt der Fortsetzung begann die Umwandlung von
+       vorn, und ein Bild kam nie. So merkt der Player den Abriss und setzt selbst neu an. */
+    if (/^bytes=[1-9]/.test(req.headers.range || "")) return res.writeHead(416, { "Content-Range": "bytes */*" }).end();
     return serveTranscode(req, res, row, {
       start: parseFloat(url.searchParams.get("t") || "0") || 0,
       quality: url.searchParams.get("q") || "original",
@@ -880,13 +996,14 @@ async function handleAccount(req,res,url,session) {
   /* ── HLS für Apple-Geräte (Punkt 2) ──────────────────────────────────
      Warum überhaupt: siehe Kopf von src/hls.js. Kurz — iOS spielt das
      fragmentierte MP4 von /api/transcode nicht ab, das Bild bleibt schwarz. */
+  const geraet = session.token_hash; // je Anmeldung eine, steht also für dieses eine Gerät
+  if (p === "/api/hls/stop" && req.method === "POST") {
+    await hlsVerlassen(geraet, url.searchParams.get("titel"));
+    return json(res, { ok: true });
+  }
   if ((m = p.match(/^\/api\/hls\/(movie|episode|extra)\/(\d+)\/master\.m3u8$/))) {
-    const row = mediaRow(m[1], +m[2]);
+    const row = await medium(m[1], +m[2], variante(url));
     if (!row) return res.writeHead(404).end();
-    if (!row.vcodec) {
-      const info = await ffprobe(row.path);
-      if (info) Object.assign(row, info);
-    }
     const token = url.searchParams.get("token");
     const tq = token ? `?token=${encodeURIComponent(token)}` : "";
     let s;
@@ -895,6 +1012,7 @@ async function handleAccount(req,res,url,session) {
         start: parseFloat(url.searchParams.get("t") || "0") || 0,
         quality: url.searchParams.get("q") || "original",
         audioIndex: parseInt(url.searchParams.get("a") || "0", 10) || 0,
+        besitzer: geraet, titel: `${m[1]}:${m[2]}`,
       });
     } catch (e) {
       res.writeHead(e.code === 503 ? 503 : 500, {
@@ -941,7 +1059,7 @@ async function handleAccount(req,res,url,session) {
     const file = await makeThumb(row.path, Math.round(at), 480);
     if (!file) return res.writeHead(404).end();
     res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "private, no-store" });
-    return createReadStream(file).pipe(res);
+    return senden(createReadStream(file), res);
   }
 
   // ── desktop-app command surface (the web UI runs the SAME React app as the
@@ -971,7 +1089,7 @@ async function handleAccount(req,res,url,session) {
     const file = await makeThumb(path, t, w);
     if (!file) return res.writeHead(404).end();
     res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "private, no-store" });
-    return createReadStream(file).pipe(res);
+    return senden(createReadStream(file), res);
   }
   // Sprite-Blatt (Trickplay): EIN Bild mit allen Vorschaupositionen
   if (p === "/api/trickplay") {
@@ -981,11 +1099,11 @@ async function handleAccount(req,res,url,session) {
     if (!info) return res.writeHead(404).end();
     const file = join(TRICK_DIR, info.file);
     res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "private, no-store" });
-    return createReadStream(file).pipe(res);
+    return senden(createReadStream(file), res);
   }
   // embedded text subtitles → WebVTT (browsers can only render VTT)
   if ((m = p.match(/^\/api\/subs\/(movie|episode|extra)\/(\d+)\/(\d+)\.vtt$/))) {
-    const row = mediaRow(m[1], +m[2]);
+    const row = await medium(m[1], +m[2], variante(url));
     if (!row) return res.writeHead(404).end();
     const vtt = await eingebettetAlsVtt(row.path, +m[3]);
     if (!vtt) return json(res, { error: "Untertitel konnten nicht gelesen werden" }, 500);
@@ -1001,13 +1119,16 @@ async function handleAccount(req,res,url,session) {
     if (isLocalRef(raw)) {
       const file = localRefPath(raw);
       if (!file || !isAllowedImage(file)) return res.writeHead(404).end();
-      res.writeHead(200, { "Content-Type": imageMime(file), "Cache-Control": "private, no-store" });
-      return createReadStream(file).pipe(res);
+      res.writeHead(200, { "Content-Type": imageMime(file), "Cache-Control": "private, max-age=3600" });
+      return senden(createReadStream(file), res);
     }
     const stream = await cachedImage(raw, url.searchParams.get("size") || "w342");
     if (!stream) return res.writeHead(404).end();
-    res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "private, no-store" });
-    return stream.pipe(res);
+    /* Der Browser darf Poster behalten. Mit "no-store" lud jeder Seitenwechsel alle
+       Bilder neu — bei langsamem Internet blieb die Mediathek minutenlang grau. "private":
+       nur in diesem Browser, nie in einem Zwischenspeicher unterwegs. */
+    res.writeHead(200, { "Content-Type": /\.png$/i.test(raw) ? "image/png" : "image/jpeg", "Cache-Control": "private, max-age=604800" });
+    return senden(stream, res);
   }
 
   // ── libraries (Einstellungen → Bibliotheken: beliebig viele Ordner/Platten) ──
@@ -1121,7 +1242,9 @@ async function handleAccount(req,res,url,session) {
 
 const server = createServer((req, res) => {
   handle(req, res).catch((e) => {
-    if (!e.status) console.error("[http]", new URL(req.url,"http://x").pathname, e.message);
+    // Ohne Abfrageteil: Dort steht der Zugangsschlüssel.
+    if (!e.status) console.error("[http]", String(req.url).split("?")[0], e.message);
+    if (e.status === 413) { if (!res.headersSent) res.setHeader("Connection", "close"); res.once("finish", () => req.destroy()); }
     if (!res.headersSent) json(res, { error: e.status?e.message:"server error",code:e.code }, e.status||500);
     else res.end();
   });

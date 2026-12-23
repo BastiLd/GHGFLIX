@@ -25,7 +25,7 @@ import {
 } from "./db.js";
 import {
   isVideo, isJunkClip, isExtrasDir, fileStem, parseEpisode, parseSeasonFromDir, isPureSeasonDir,
-  parseTitleYear, cleanShowTitle, showKey, movieKey, episodeTitleFromFile, providerId,
+  parseTitleYear, cleanShowTitle, showKey, movieKey, episodeTitleFromFile, partNumber, providerId,
   isJunkTitle, isSiteDir, isGenericDir, stripDomainSuffix,
 } from "./parser.js";
 import { ffprobe } from "./stream.js";
@@ -34,6 +34,7 @@ import { findLocalArtwork, findSeasonArtwork, readNfo, asLocalRef, isLocalRef } 
 import { makeStill } from "./thumbs.js";
 import * as extras from "./extras.js";
 import * as zuordnung from "./zuordnung.js";
+import { standMerken, standZurueck } from "./stand.js";
 
 export const scanState = {
   running: false, lastRun: 0, lastResult: "", shows: 0, movies: 0, episodes: 0,
@@ -204,13 +205,13 @@ function* walkVideos(root, maxDepth = 8) {
         stack.push({ dir: p, depth: depth + 1 });
       } else if (e.isFile() && isVideo(e.name)) {
         const stem = fileStem(e.name);
-        if (isJunkClip(stem)) continue;
         const norm = kleinPfad(p);
         if (ignoriert.size && ignoriert.has(norm)) continue;
         // Winzige Dateien sind fast immer Reste/Werbeschnipsel. Bewusst NIEDRIG
         // (1 MB), damit kurze Zeichentrickfolgen oder 240p-Rips nicht verschwinden.
         try {
-          if (statSync(p).size < MIN_VIDEO_BYTES) continue;
+          const { size } = statSync(p);
+          if (size < MIN_VIDEO_BYTES || isJunkClip(stem, size)) continue;
         } catch {
           continue;
         }
@@ -456,7 +457,7 @@ function findOrCreateShowForTmdb(db, tmdbId, fallbackTitle, now) {
  */
 function upsertEpisode(db, showId, season, episode, path, epTitle, episodeEnd, now) {
   const existing = db
-    .prepare("SELECT id, path FROM episodes WHERE show_id=? AND season=? AND episode=?")
+    .prepare("SELECT id, path FROM episodes WHERE show_id=? AND season=? AND episode=? ORDER BY COALESCE(teil,0), id LIMIT 1")
     .get(showId, season, episode);
   if (existing) {
     db.prepare("INSERT OR IGNORE INTO episode_files (episode_id, path, added_at) VALUES (?,?,?)").run(existing.id, path, now);
@@ -491,8 +492,73 @@ function loeseFolgeDatei(db, path) {
   const rest = db
     .prepare("SELECT path FROM episode_files WHERE episode_id = ? ORDER BY COALESCE(height,0) DESC, id LIMIT 1")
     .get(ep.id);
-  if (rest) db.prepare("UPDATE episodes SET path = ? WHERE id = ?").run(rest.path, ep.id);
+  if (rest) hauptdateiSetzen(db, ep.id, rest.path);
   else db.prepare("DELETE FROM episodes WHERE id = ?").run(ep.id);
+}
+
+/**
+ * Hauptdatei einer Folge wechseln — samt ihren Technik-Daten.
+ *
+ * Vorher änderte sich nur der Pfad: Laufzeit, Codec und Sprachen blieben die der alten
+ * Datei. Kam eine längere Fassung dazu, endete die Zeitleiste zu früh, und die nächste
+ * Folge startete mitten im Bild.
+ */
+function hauptdateiSetzen(db, episodeId, path) {
+  const f = db.prepare("SELECT duration, vcodec, acodec, container, width, height, file_size, file_mtime, tracks FROM episode_files WHERE path=?").get(path) ?? {};
+  const wert = (k) => f[k] ?? null;
+  db.prepare("UPDATE episodes SET path=?, duration=?, vcodec=?, acodec=?, container=?, width=?, height=?, aspect=?, file_size=?, file_mtime=?, tracks=? WHERE id=?").run(
+    path, wert("duration"), wert("vcodec"), wert("acodec"), wert("container"), wert("width"), wert("height"),
+    f.width && f.height ? f.width / f.height : null, wert("file_size"), wert("file_mtime"), wert("tracks"), episodeId,
+  );
+}
+
+/**
+ * Aufgeteilte Folgen ("S01E12 Part1" + "Part2", "cd1/cd2", "S01E01a/b") trennen.
+ *
+ * Beide Dateien tragen dieselbe Folgennummer und galten deshalb als zwei QUALITÄTEN
+ * derselben Folge: Abgespielt wurde nur die eine, danach kam die nächste Folge — die
+ * zweite Hälfte war auf keinem Gerät erreichbar. Jetzt bekommt jeder Teil einen eigenen
+ * Eintrag; „Nächste Folge" führt damit von Teil 1 zu Teil 2. Mehrere Auflösungen
+ * desselben Teils bleiben Fassungen.
+ */
+export function teileTrennen(db) {
+  const gruppen = db.prepare(
+    `SELECT e.show_id, e.season, e.episode FROM episodes e JOIN episode_files f ON f.episode_id = e.id
+     GROUP BY e.show_id, e.season, e.episode HAVING COUNT(*) > 1`,
+  ).all();
+  let n = 0;
+  for (const g of gruppen) {
+    const zeilen = db.prepare("SELECT * FROM episodes WHERE show_id=? AND season=? AND episode=? ORDER BY COALESCE(teil,0), id").all(g.show_id, g.season, g.episode);
+    const dateien = zeilen.flatMap((z) => db.prepare("SELECT id, episode_id, path, height, added_at FROM episode_files WHERE episode_id=?").all(z.id))
+      .map((f) => ({ ...f, teil: partNumber(fileStem(basename(f.path))) }));
+    const teile = [...new Set(dateien.map((f) => f.teil).filter(Boolean))].sort((a, b) => a - b);
+    if (teile.length < 2) continue;
+    // Der bestehende Eintrag bleibt der erste Teil — daran hängt der Fortschritt.
+    const basis = zeilen[0];
+    for (const teil of teile) {
+      const eigene = dateien.filter((f) => (f.teil ?? teile[0]) === teil).sort((a, b) => (b.height ?? 0) - (a.height ?? 0) || a.id - b.id);
+      let zeile = teil === teile[0] ? basis : zeilen.find((z) => z !== basis && z.teil === teil);
+      if (!zeile) {
+        const info = db.prepare(
+          `INSERT INTO episodes (show_id, season, episode, teil, title, overview, still, air_date, runtime, path, added_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+        ).run(g.show_id, g.season, g.episode, teil, basis.title, basis.overview, basis.still, basis.air_date, basis.runtime, `teil:${basis.id}:${teil}`, eigene[0].added_at);
+        zeile = { id: Number(info.lastInsertRowid), path: null, teil };
+        n++;
+      }
+      for (const f of eigene) if (f.episode_id !== zeile.id) db.prepare("UPDATE episode_files SET episode_id=? WHERE id=?").run(zeile.id, f.id);
+      if (zeile.teil !== teil) db.prepare("UPDATE episodes SET teil=? WHERE id=?").run(teil, zeile.id);
+    }
+    // Erst jetzt die Pfade: Sie sind eindeutig, und ein Teil kann den des anderen übernehmen.
+    const wechsel = db.prepare("SELECT id, path FROM episodes WHERE show_id=? AND season=? AND episode=?").all(g.show_id, g.season, g.episode)
+      .map((z) => ({ id: z.id, ziel: db.prepare("SELECT path FROM episode_files WHERE episode_id=? AND path=?").get(z.id, z.path) ? null
+        : db.prepare("SELECT path FROM episode_files WHERE episode_id=? ORDER BY COALESCE(height,0) DESC, id LIMIT 1").get(z.id)?.path }))
+      .filter((z) => z.ziel);
+    for (const z of wechsel) db.prepare("UPDATE episodes SET path=? WHERE id=?").run(`teil:${z.id}`, z.id);
+    for (const z of wechsel) hauptdateiSetzen(db, z.id, z.ziel);
+  }
+  if (n) console.log(`[scan] ${n} weitere Teile aufgeteilter Folgen eingetragen`);
+  return n;
 }
 
 /**
@@ -775,7 +841,9 @@ function pruneMissing(db, foundPerLibrary = new Map()) {
   }
 
   for (const r of db.prepare("SELECT id, path FROM movies").all()) {
-    if (!isOffline(r.path) && gone(r.path)) db.prepare("DELETE FROM movies WHERE id = ?").run(r.id);
+    if (isOffline(r.path) || !gone(r.path)) continue;
+    standMerken(db, { filme: [r.id] });
+    db.prepare("DELETE FROM movies WHERE id = ?").run(r.id);
   }
   for (const r of db.prepare("SELECT id, episode_id, path FROM episode_files").all()) {
     if (!isOffline(r.path) && gone(r.path)) db.prepare("DELETE FROM episode_files WHERE id = ?").run(r.id);
@@ -784,10 +852,14 @@ function pruneMissing(db, foundPerLibrary = new Map()) {
     if (isOffline(r.path)) continue;
     const alt = db.prepare("SELECT path FROM episode_files WHERE episode_id = ? ORDER BY COALESCE(height,0) DESC LIMIT 1").get(r.id);
     if (gone(r.path)) {
-      if (alt && !gone(alt.path)) db.prepare("UPDATE episodes SET path = ? WHERE id = ?").run(alt.path, r.id);
-      else db.prepare("DELETE FROM episodes WHERE id = ?").run(r.id);
+      if (alt && !gone(alt.path)) hauptdateiSetzen(db, r.id, alt.path);
+      else {
+        standMerken(db, { folgen: [r.id] });
+        db.prepare("DELETE FROM episodes WHERE id = ?").run(r.id);
+      }
     }
   }
+  standMerken(db, { serien: db.prepare("SELECT id FROM shows WHERE id NOT IN (SELECT DISTINCT show_id FROM episodes)").all().map((r) => r.id) });
   db.exec("DELETE FROM shows WHERE id NOT IN (SELECT DISTINCT show_id FROM episodes)");
   db.exec("DELETE FROM show_keys WHERE show_id NOT IN (SELECT id FROM shows)");
   // Bonusmaterial, dessen Datei (oder Serie) weg ist
@@ -815,11 +887,11 @@ function mergeShowsByTmdb(db) {
     }
     // doppelte Folgen derselben Staffel/Nummer zu Dateivarianten zusammenlegen
     const eps = db
-      .prepare("SELECT id, season, episode, path FROM episodes WHERE show_id=? ORDER BY season, episode, id")
+      .prepare("SELECT id, season, episode, teil, path FROM episodes WHERE show_id=? ORDER BY season, episode, id")
       .all(survivor);
     const seen = new Map();
     for (const e of eps) {
-      const k = `${e.season}:${e.episode}`;
+      const k = `${e.season}:${e.episode}:${e.teil ?? 0}`;
       const first = seen.get(k);
       if (first == null) {
         seen.set(k, e.id);
@@ -1133,10 +1205,33 @@ async function generateMissingStills(db, limit = 60) {
 
 // ── Technik: Auflösung/Codecs ───────────────────────────────────────────────
 
+/** Wurde eine bekannte Datei ersetzt oder war sie beim letzten Lesen noch nicht fertig
+ *  kopiert? Dann ihre Technik-Daten leeren, damit sie neu gelesen werden. */
+function geaenderteDateien(db) {
+  let n = 0;
+  for (const tab of ["movies", "episodes", "extras", "episode_files"]) {
+    for (const r of db.prepare(`SELECT id, path, file_size, file_mtime FROM ${tab} WHERE file_size IS NOT NULL`).all()) {
+      let st;
+      try { st = statSync(r.path); } catch { continue; }
+      if (st.size === Number(r.file_size) && Math.round(st.mtimeMs) === Number(r.file_mtime)) continue;
+      db.prepare(`UPDATE ${tab} SET duration=NULL, width=NULL, height=NULL, tracks=NULL, file_size=NULL, file_mtime=NULL WHERE id=?`).run(r.id);
+      db.prepare("DELETE FROM trickplay WHERE path=?").run(r.path);
+      n++;
+    }
+  }
+  if (n) console.log(`[scan] ${n} geänderte Dateien werden neu gelesen`);
+}
+const dateiStand = (path) => { try { const st = statSync(path); return [st.size, Math.round(st.mtimeMs)]; } catch { return [null, null]; } };
+
 async function probeMissing(db, limit = 400) {
+  geaenderteDateien(db);
   const rows = [
-    ...db.prepare("SELECT 'movie' t, id, path FROM movies WHERE duration IS NULL OR width IS NULL LIMIT ?").all(limit),
-    ...db.prepare("SELECT 'episode' t, id, path FROM episodes WHERE duration IS NULL OR width IS NULL LIMIT ?").all(limit),
+    /* file_size leer: vor 3.8.0 gelesen, die Angaben können zu einer früheren Datei
+       gehören. Nach und nach auffrischen, offene Einträge zuerst; zufällige Reihenfolge,
+       damit nicht erreichbare Dateien die übrigen nicht aufhalten. */
+    ...["movie", "episode"].flatMap((t) => db.prepare(
+      `SELECT '${t}' t, id, path FROM ${t}s WHERE duration IS NULL OR width IS NULL OR file_size IS NULL
+       ORDER BY duration IS NOT NULL AND width IS NOT NULL, RANDOM() LIMIT ?`).all(limit)),
     // Bonusmaterial: für die Qualitätsanzeige und die Direktwiedergabe im Browser
     ...db.prepare("SELECT 'extra' t, id, path FROM extras WHERE duration IS NULL LIMIT ?").all(limit),
   ];
@@ -1155,8 +1250,8 @@ async function probeMissing(db, limit = 400) {
     const table = r.t === "movie" ? "movies" : r.t === "extra" ? "extras" : "episodes";
     const aspect = info.width && info.height ? info.width / info.height : null;
     db.prepare(
-      `UPDATE ${table} SET duration=?, vcodec=?, acodec=?, container=?, width=?, height=?, aspect=? WHERE id=?`,
-    ).run(info.duration, info.vcodec, info.acodec, info.container, info.width, info.height, aspect, r.id);
+      `UPDATE ${table} SET duration=?, vcodec=?, acodec=?, container=?, width=?, height=?, aspect=?, file_size=?, file_mtime=? WHERE id=?`,
+    ).run(info.duration, info.vcodec, info.acodec, info.container, info.width, info.height, aspect, ...dateiStand(r.path), r.id);
   }
   for (let i = 0; i < variants.length; i++) {
     const f = variants[i];
@@ -1164,8 +1259,8 @@ async function probeMissing(db, limit = 400) {
     const info = await ffprobe(f.path);
     if (!info) continue;
     db.prepare(
-      "UPDATE episode_files SET width=?, height=?, duration=?, vcodec=?, acodec=?, container=? WHERE id=?",
-    ).run(info.width, info.height, info.duration, info.vcodec, info.acodec, info.container, f.id);
+      "UPDATE episode_files SET width=?, height=?, duration=?, vcodec=?, acodec=?, container=?, file_size=?, file_mtime=? WHERE id=?",
+    ).run(info.width, info.height, info.duration, info.vcodec, info.acodec, info.container, ...dateiStand(f.path), f.id);
   }
   // Beste Datei als Hauptdatei der Folge setzen — nur für Folgen, die wirklich
   // mehrere Dateien haben (spart bei großen Bibliotheken tausende Abfragen).
@@ -1175,10 +1270,14 @@ async function probeMissing(db, limit = 400) {
   for (const { episode_id } of multi) {
     const e = db.prepare("SELECT id, path FROM episodes WHERE id=?").get(episode_id);
     if (!e) continue;
-    const best = db
-      .prepare("SELECT path FROM episode_files WHERE episode_id=? ORDER BY COALESCE(height,0) DESC, id ASC LIMIT 1")
-      .get(e.id);
-    if (best && best.path !== e.path) db.prepare("UPDATE episodes SET path=? WHERE id=?").run(best.path, e.id);
+    const dateien = db
+      .prepare("SELECT path, duration FROM episode_files WHERE episode_id=? ORDER BY COALESCE(height,0) DESC, id ASC")
+      .all(e.id);
+    /* Die höchste Auflösung gewinnt — aber nur, wenn die Datei auch vollständig ist. Ein
+       „Sample" oder ein abgebrochener Download in 4K verdrängte sonst die ganze Folge. */
+    const laengste = Math.max(0, ...dateien.map((f) => f.duration ?? 0));
+    const best = dateien.find((f) => (f.duration ?? 0) >= laengste * 0.8) ?? dateien[0];
+    if (best && best.path !== e.path) hauptdateiSetzen(db, e.id, best.path);
   }
 }
 
@@ -1194,7 +1293,7 @@ export function applyPendingProgress(db) {
       refId =
         db
           .prepare(
-            "SELECT e.id FROM episodes e JOIN shows s ON s.id=e.show_id WHERE s.tmdb_id=? AND e.season=? AND e.episode=?",
+            "SELECT e.id FROM episodes e JOIN shows s ON s.id=e.show_id WHERE s.tmdb_id=? AND e.season=? AND e.episode=? ORDER BY COALESCE(e.teil,0), e.id LIMIT 1",
           )
           .get(p.tmdb_id, p.season, p.episode)?.id ?? null;
     }
@@ -1219,7 +1318,11 @@ export function removeLibraryContent(libPath, kind) {
   const prefix = norm(libPath) + "/";
   if (kind === "movie" || kind === "mixed") {
     const del = db.prepare("DELETE FROM movies WHERE id = ?");
-    for (const r of db.prepare("SELECT id, path FROM movies").all()) if (norm(r.path).startsWith(prefix)) del.run(r.id);
+    for (const r of db.prepare("SELECT id, path FROM movies").all()) {
+      if (!norm(r.path).startsWith(prefix)) continue;
+      standMerken(db, { filme: [r.id] });
+      del.run(r.id);
+    }
   }
   if (kind !== "movie") {
     for (const r of db.prepare("SELECT id, path FROM extras").all()) {
@@ -1229,7 +1332,12 @@ export function removeLibraryContent(libPath, kind) {
       if (norm(r.path).startsWith(prefix)) db.prepare("DELETE FROM episode_files WHERE id = ?").run(r.id);
     }
     const del = db.prepare("DELETE FROM episodes WHERE id = ?");
-    for (const r of db.prepare("SELECT id, path FROM episodes").all()) if (norm(r.path).startsWith(prefix)) del.run(r.id);
+    for (const r of db.prepare("SELECT id, path FROM episodes").all()) {
+      if (!norm(r.path).startsWith(prefix)) continue;
+      standMerken(db, { folgen: [r.id] });
+      del.run(r.id);
+    }
+    standMerken(db, { serien: db.prepare("SELECT id FROM shows WHERE id NOT IN (SELECT DISTINCT show_id FROM episodes)").all().map((r) => r.id) });
     db.exec("DELETE FROM shows WHERE id NOT IN (SELECT DISTINCT show_id FROM episodes)");
     db.exec("DELETE FROM show_keys WHERE show_id NOT IN (SELECT id FROM shows)");
     db.exec("DELETE FROM extras WHERE show_id NOT IN (SELECT id FROM shows)");
@@ -1289,6 +1397,7 @@ export async function scanLibrary() {
     // 2) Aufräumen (vor dem Zuordnen, damit keine Karteileichen abgefragt werden)
     setStage("index", "Dateien indiziert");
     pruneMissing(db, foundPerLibrary);
+    teileTrennen(db);
 
     // 3) TMDb
     await matchAll(db);
@@ -1303,6 +1412,7 @@ export async function scanLibrary() {
 
     // 6) Fortschritt neu verknüpfen
     applyPendingProgress(db);
+    standZurueck(db);
 
     scanState.shows = db.prepare("SELECT COUNT(*) c FROM shows").get().c;
     scanState.episodes = db.prepare("SELECT COUNT(*) c FROM episodes").get().c;

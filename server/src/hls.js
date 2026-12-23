@@ -34,7 +34,9 @@ import { createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { DATA_DIR, settingOr } from "./db.js";
-import { ffAnmelden, ffAbmelden, activeTranscodeCount, transcodeMax } from "./stream.js";
+import { ffAnmelden, ffAbmelden, activeTranscodeCount, platzSchaffenMit, tonCodec, transcodeMax } from "./stream.js";
+import { bildArgs, stufe, tonArgs, verkleinerung } from "./qualitaet.js";
+import { senden } from "./senden.js";
 
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 
@@ -49,6 +51,24 @@ const SEGMENT_SEK = 4;
 
 /** Sitzung ohne Zugriff so lange aufheben, dann ffmpeg beenden und aufräumen. */
 const LEERLAUF_MS = 300_000;
+/** Eine FERTIG umgewandelte Folge kostet nur noch Platz, keine Rechenzeit. Sie
+ *  bleibt länger liegen, damit eine Kaffeepause nicht zum Neustart führt. */
+const LEERLAUF_FERTIG_MS = 45 * 60_000;
+
+/** So schnell liest ffmpeg die Quelle höchstens (Vielfaches der Abspielzeit).
+ *  1,5 war zu knapp: Bei doppelter Geschwindigkeit war der Vorrat nach etwa
+ *  einer Minute leer, und das Bild blieb stehen. 3 reicht für 2× dauerhaft und
+ *  für das vorübergehende Halten mit 3×. */
+const LESETEMPO = "3";
+const LESE_VORLAUF = "45";
+
+/* Ein laufender Player fragt alle paar Sekunden nach neuen Häppchen. Bleibt das aus,
+   schaut niemand mehr zu. Vorher rechnete jede geschlossene Folge noch fünf Minuten
+   weiter: Nach drei kurz angetippten Titeln war die Obergrenze TRANSCODE_MAX voll, und
+   der vierte zeigte nur noch „Wird geladen" — für alle im Haus. */
+const VERLASSEN_MS = 20_000;
+/** Dasselbe Gerät hat inzwischen etwas anderes geöffnet (Spulen, Stufe, nächste Folge). */
+const ABGELOEST_MS = 6_000;
 
 /** Wie lange die erste Häppchen-Liste höchstens auf sich warten lassen darf. */
 const WARTEN_MAX_MS = 30_000;
@@ -59,13 +79,6 @@ const WARTEN_MAX_MS = 30_000;
    laufende ffmpeg-Prozesse für ein und dasselbe Video — und die Obergrenze
    TRANSCODE_MAX wäre sofort erreicht. Die am längsten unbenutzte fliegt raus. */
 const MAX_JE_DATEI = 2;
-
-const QUALITAET = {
-  low: { height: 480, maxrate: "2000k" },
-  medium: { height: 720, maxrate: "4000k" },
-  high: { height: 1080, maxrate: "8000k" },
-  original: null,
-};
 
 /* ── Welche ffmpeg-Schalter kennt die vorhandene Fassung? ──────────────────
    `-readrate` gibt es ab ffmpeg 6.0, `-readrate_initial_burst` ab 6.1. Kennt
@@ -143,7 +156,8 @@ function waechterStarten() {
     for (const [sid, s] of sitzungen) {
       // Eine fertig umgewandelte Sitzung darf länger liegen bleiben: der Nutzer
       // schaut ja noch. Erst ohne Zugriff wird sie weggeräumt.
-      if (jetzt - s.letzterZugriff > LEERLAUF_MS) aufraeumen(sid);
+      const grenze = s.abgeloest ? ABGELOEST_MS : s.fertig && s.ff.exitCode === 0 ? LEERLAUF_FERTIG_MS : LEERLAUF_MS;
+      if (jetzt - s.letzterZugriff > grenze) aufraeumen(sid);
     }
     if (sitzungen.size === 0 && waechter) {
       clearInterval(waechter);
@@ -152,6 +166,37 @@ function waechterStarten() {
   }, 15_000);
   // Der Aufräumer darf den Prozess nicht am Beenden hindern.
   waechter.unref?.();
+}
+
+/* Obergrenze erreicht: zuerst Umwandlungen beenden, denen niemand mehr zusieht. Dazu
+   gehören die des anfragenden Geräts selbst — es öffnet ja gerade etwas Neues. */
+async function platzSchaffen(besitzer = null) {
+  const eigene = (s) => !!besitzer && s.besitzer.size === 1 && s.besitzer.has(besitzer);
+  const wartend = [...sitzungen.values()]
+    .filter((s) => !s.fertig && (eigene(s) || Date.now() - s.letzterZugriff > (s.abgeloest ? ABGELOEST_MS : VERLASSEN_MS)))
+    .sort((a, b) => eigene(b) - eigene(a) || a.letzterZugriff - b.letzterZugriff);
+  while (wartend.length && activeTranscodeCount() >= transcodeMax()) await aufraeumen(wartend.shift().sid);
+}
+platzSchaffenMit(() => platzSchaffen());
+
+/** Dieses Gerät braucht seine Sitzungen nicht mehr. Schaut noch ein anderes zu
+ *  (gleiche Datei, gleiche Stelle), bleibt die Sitzung bestehen. */
+function loslassen(besitzer, { ausser = null, titel = null } = {}) {
+  const frei = [];
+  if (!besitzer) return frei;
+  for (const s of sitzungen.values()) {
+    if (s.sid === ausser || (titel && s.titel !== titel) || !s.besitzer.delete(besitzer) || s.besitzer.size) continue;
+    s.abgeloest = true;
+    frei.push(s);
+  }
+  return frei;
+}
+
+/** Player geschlossen: Umwandlung sofort beenden, nicht erst nach Minuten.
+ *  `titel` ("episode:12") schützt den nächsten Titel, falls diese Meldung erst nach
+ *  dessen Start ankommt. */
+export function hlsVerlassen(besitzer, titel = null) {
+  return Promise.all(loslassen(besitzer, { titel }).map((s) => aufraeumen(s.sid)));
 }
 
 /** Alle HLS-Sitzungen beenden (Container-Stopp, SRV-005). */
@@ -171,7 +216,7 @@ export function sitzungStarten(row, options = {}) {
   startQueue = next.then(() => {}, () => {});
   return next;
 }
-async function sitzungAnlegen(row, { start = 0, quality = "original", audioIndex = 0 } = {}) {
+async function sitzungAnlegen(row, { start = 0, quality = "original", audioIndex = 0, besitzer = null, titel = null } = {}) {
   const opt = { start: Math.max(0, Math.round(start)), quality, audioIndex: Number(audioIndex) || 0 };
   const schluessel = schluesselFuer(row, opt);
 
@@ -179,16 +224,22 @@ async function sitzungAnlegen(row, { start = 0, quality = "original", audioIndex
   if (vorhanden && sitzungen.has(vorhanden)) {
     const s = sitzungen.get(vorhanden);
     s.letzterZugriff = Date.now();
+    s.abgeloest = false;
+    if (besitzer) s.besitzer.add(besitzer);
+    loslassen(besitzer, { ausser: s.sid });
     return s;
   }
 
   // Free this file's old slots before checking the shared global limit.
   // Await process termination: deleting a session alone does not free CPU capacity.
+  // Nur eigene (oder herrenlose) Sitzungen: Schauen zwei Geräte dieselbe Folge, brach
+  // sonst das Spulen auf dem einen die Wiedergabe auf dem anderen ab.
   const gleicheDatei = [...sitzungen.values()]
-    .filter(s => s.pfad === row.path)
+    .filter(s => s.pfad === row.path && [...s.besitzer].every(b => b === besitzer))
     .sort((a, b) => a.letzterZugriff - b.letzterZugriff);
   const limit = Math.min(MAX_JE_DATEI, transcodeMax());
   while (gleicheDatei.length >= limit) await aufraeumen(gleicheDatei.shift().sid);
+  if (activeTranscodeCount() >= transcodeMax()) await platzSchaffen(besitzer);
   if (activeTranscodeCount() >= transcodeMax()) {
     const e = new Error(`Zu viele gleichzeitige Video-Umwandlungen (max. ${transcodeMax()}). Kurz warten — oder TRANSCODE_MAX erhöhen.`);
     e.code = 503;
@@ -199,7 +250,7 @@ async function sitzungAnlegen(row, { start = 0, quality = "original", audioIndex
   const dir = join(WURZEL, sid);
   mkdirSync(dir, { recursive: true });
 
-  const q = QUALITAET[opt.quality] ?? null;
+  const q = stufe(opt.quality, row);
 
   /* Dieselbe Überlegung wie in stream.js (AV-01/AV-02): beim Spulen darf das
      Bild NICHT nur kopiert werden, sonst beginnt es beim vorherigen Keyframe
@@ -218,14 +269,14 @@ async function sitzungAnlegen(row, { start = 0, quality = "original", audioIndex
      mehrere Gigabyte ablegen, obwohl der Nutzer vielleicht nach zwei Minuten
      abbricht.
 
-     `-readrate 1.5` liest die Quelle mit dem 1,5-fachen der Abspielzeit —
-     also immer ein gutes Stück Vorlauf für den Puffer, aber nie die ganze
-     Datei auf einmal. `-readrate_initial_burst 30` gibt die ersten 30
-     Sekunden ungebremst frei, damit die Wiedergabe sofort startet.
+     `-readrate` liest die Quelle mit einem Vielfachen der Abspielzeit — also
+     immer ein gutes Stück Vorlauf für den Puffer, aber nie die ganze Datei auf
+     einmal. `-readrate_initial_burst` gibt den Anfang ungebremst frei, damit
+     die Wiedergabe sofort startet.
      Beide sind INPUT-Optionen und müssen vor -i stehen. */
   if (ffmpegKann("readrate")) {
-    args.push("-readrate", "1.5");
-    if (ffmpegKann("readrate_initial_burst")) args.push("-readrate_initial_burst", "30");
+    args.push("-readrate", LESETEMPO);
+    if (ffmpegKann("readrate_initial_burst")) args.push("-readrate_initial_burst", LESE_VORLAUF);
   }
 
   args.push("-i", row.path, "-map", "0:v:0", "-map", `0:a:${opt.audioIndex}?`);
@@ -236,21 +287,18 @@ async function sitzungAnlegen(row, { start = 0, quality = "original", audioIndex
     // baseline/main/high je nach Gerät: "high" auf Level 4.1 spielt jedes
     // iPhone ab dem 5s. Explizit gesetzt, weil AVFoundation bei exotischen
     // Profilen wieder nur ein schwarzes Bild zeigt statt einer Fehlermeldung.
-    args.push(
-      "-c:v", "libx264", "-preset", "veryfast", "-crf", "22",
-      "-pix_fmt", "yuv420p", "-profile:v", "high", "-level", "4.1",
-    );
-    if (q) args.push("-vf", `scale=-2:min(${q.height}\\,ih)`, "-maxrate", q.maxrate, "-bufsize", q.maxrate);
+    // 4K in Originalauflösung passt nicht in Level 4.1 — dort ist es 5.1.
+    args.push(...bildArgs(q), "-profile:v", "high", "-level", ueber1080(row, q) ? "5.1" : "4.1");
     // Keyframes genau auf den Häppchengrenzen — sonst schneidet ffmpeg
     // ungleichmäßig und iOS ruckelt beim Übergang.
     args.push("-force_key_frames", `expr:gte(t,n_forced*${SEGMENT_SEK})`);
   }
 
-  const tonKopieren = row.acodec === "aac" && bildKopieren;
+  const tonKopieren = tonCodec(row, opt.audioIndex) === "aac" && bildKopieren;
   if (tonKopieren) {
     args.push("-c:a", "copy");
   } else {
-    args.push("-c:a", "aac", "-ac", "2", "-b:a", "160k");
+    args.push(...tonArgs(q));
     args.push("-af", "aresample=async=1:min_hard_comp=0.100:first_pts=0");
   }
 
@@ -278,14 +326,19 @@ async function sitzungAnlegen(row, { start = 0, quality = "original", audioIndex
     pfad: row.path,
     start: opt.start,
     quality: opt.quality,
+    stufe: q,
     audioIndex: opt.audioIndex,
     breite: row.width ?? null,
     hoehe: row.height ?? null,
     fertig: false,
     letzterZugriff: Date.now(),
     fehler: "",
+    besitzer: new Set(besitzer ? [besitzer] : []),
+    titel,
+    abgeloest: false,
   };
   sitzungen.set(sid, s);
+  loslassen(besitzer, { ausser: sid });
   nachSchluessel.set(schluessel, sid);
   waechterStarten();
 
@@ -312,14 +365,24 @@ async function sitzungAnlegen(row, { start = 0, quality = "original", audioIndex
   return s;
 }
 
-/** Master-Playlist — eine einzige Variante, zeigt auf die Häppchen-Liste. */
+/** Bleibt das umgewandelte Bild größer als 1080p? (nur bei "original") */
+const ueber1080 = (row, q) => !q && ((row.height ?? 0) > 1088 || (row.width ?? 0) > 1920);
+
+/** Master-Playlist — eine einzige Variante, zeigt auf die Häppchen-Liste.
+ *  Auflösung und Datenrate beschreiben den AUSGELIEFERTEN Strom, nicht die
+ *  Quelle: Player wählen und puffern nach diesen Angaben. */
 export function masterPlaylist(s, tokenParam = "") {
-  const bandbreite = s.hoehe && s.hoehe >= 1080 ? 8_000_000 : s.hoehe && s.hoehe >= 720 ? 4_000_000 : 2_000_000;
-  const aufloesung = s.breite && s.hoehe ? `,RESOLUTION=${s.breite}x${s.hoehe}` : "";
+  const q = s.stufe;
+  const faktor = q ? verkleinerung(q, s.breite, s.hoehe) : 1;
+  const hoehe = s.hoehe ? Math.round((s.hoehe * faktor) / 2) * 2 : null;
+  const breite = s.breite && hoehe ? Math.round((s.breite * faktor) / 2) * 2 : null;
+  const bandbreite = q ? (q.video + q.audio) * 1100 : hoehe && hoehe > 1088 ? 25_000_000 : hoehe && hoehe >= 1080 ? 8_000_000 : hoehe && hoehe >= 720 ? 4_000_000 : 2_000_000;
+  const aufloesung = breite && hoehe ? `,RESOLUTION=${breite}x${hoehe}` : "";
+  const bild = !q && (hoehe ?? 0) > 1088 ? "avc1.640033" : "avc1.640029";
   return (
     "#EXTM3U\n" +
     "#EXT-X-VERSION:3\n" +
-    `#EXT-X-STREAM-INF:BANDWIDTH=${bandbreite}${aufloesung},CODECS="avc1.640029,mp4a.40.2"\n` +
+    `#EXT-X-STREAM-INF:BANDWIDTH=${bandbreite}${aufloesung},CODECS="${bild},mp4a.40.2"\n` +
     `/api/hls/s/${s.sid}/index.m3u8${tokenParam}\n`
   );
 }
@@ -338,17 +401,38 @@ export function masterPlaylist(s, tokenParam = "") {
 export async function haeppchenListe(s, tokenParam = "") {
   const datei = join(s.dir, "index.m3u8");
   const bis = Date.now() + WARTEN_MAX_MS;
+  let erstes = 0;
   while (Date.now() < bis) {
     if (existsSync(datei)) {
       const roh = readFileSync(datei, "utf8");
-      if (/^seg\d+\.ts/m.test(roh)) {
-        return roh.replace(/^(seg\d+\.ts)$/gm, (_m, name) => `${name}${tokenParam}`);
+      /* Bricht ffmpeg mittendrin ab (Netzlaufwerk weg, Speicher voll), fehlt das
+         Ende der Liste. Der Player hielte das für einen langsamen Livestream
+         und wartete für immer. Mit einem ehrlichen Fehler spielt er seinen
+         Vorrat zu Ende und die App startet an genau dieser Stelle neu. */
+      if (s.fertig && s.ff.exitCode !== 0 && !roh.includes("#EXT-X-ENDLIST")) {
+        throw new Error("Die Umwandlung ist unterbrochen worden" + (s.fehler ? `: ${s.fehler}` : ""));
+      }
+      const anzahl = (roh.match(/^seg\d+\.ts/gm) || []).length;
+      if (anzahl) erstes ||= Date.now();
+      /* Manche Player (Browser in Fernsehern) geben auf, wenn die erste Liste nur ein, zwei
+         Häppchen enthält. Kurz auf das dritte warten — aber nicht auf Kosten des Starts,
+         falls der Server dafür lange rechnet. */
+      if (anzahl >= 3 || (anzahl && (roh.includes("#EXT-X-ENDLIST") || s.ausgeliefert || Date.now() - erstes > 2500))) {
+        s.ausgeliefert = true;
+        /* EXT-X-START: Solange die Liste noch wächst, halten Player sie für eine
+           Liveübertragung und steigen kurz vor dem Ende ein. ffmpeg hat dann schon
+           40 Sekunden Vorrat geschrieben — die Folge begann mitten im Geschehen, der
+           Anfang fehlte. So beginnt sie immer am Anfang des Stroms. */
+        return roh
+          .replace(/^#EXTM3U\r?\n/, "#EXTM3U\n#EXT-X-START:TIME-OFFSET=0,PRECISE=YES\n")
+          .replace(/^(seg\d+\.ts)$/gm, (_m, name) => `${name}${tokenParam}`);
       }
     }
-    if (s.fertig && s.ff.exitCode !== 0 && s.ff.exitCode !== null) {
-      throw new Error("Die Umwandlung ist fehlgeschlagen" + (s.fehler ? `: ${s.fehler}` : ""));
+    if (s.fertig) {
+      throw new Error(s.ff.exitCode === 0 ? "Ab dieser Stelle enthält die Datei nichts mehr"
+        : "Die Umwandlung ist fehlgeschlagen" + (s.fehler ? `: ${s.fehler}` : ""));
     }
-    await new Promise((r) => setTimeout(r, 250));
+    await new Promise((r) => setTimeout(r, 150));
   }
   throw new Error("Die Umwandlung braucht ungewöhnlich lange — bitte erneut versuchen");
 }
@@ -382,7 +466,7 @@ export function haeppchenSenden(res, s, name) {
     // die Sitzung wird ja aufgeräumt.
     "Cache-Control": "private, no-store",
   });
-  createReadStream(datei).pipe(res);
+  senden(createReadStream(datei), res);
 }
 
 /**
