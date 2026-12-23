@@ -51,11 +51,12 @@ export const zurueck = async () => { sh("input keyevent 4"); await warte(700); }
 export const tastatur = () => (/mInputShown=true/.test(sh("dumpsys input_method")) ? Number(/InputMethod'.*?touchableRegion=\[\d+,(\d+)\]/.exec(sh("dumpsys input"))?.[1] ?? 0) || null : null);
 export async function tastaturZu() { if (tastatur()) { sh("input keyevent 4"); await bis(() => !tastatur(), "die Tastatur geht zu", 8000); await warte(500); } }
 let bildNr = 0;
-export function bild(name) {
+/** @param {string} [filter] Ausschnitt/Größe nur für die Kopie im Protokoll */
+export function bild(name, filter = "scale=300:-1") {
   const datei = join(AUS, `${String(++bildNr).padStart(2, "0")}-${name}.png`);
   writeFileSync(datei, adb("exec-out", "screencap -p"));
   if (process.env.BILDER_INS_PROTOKOLL) {
-    const jpg = execFileSync("ffmpeg", ["-loglevel", "error", "-i", datei, "-vf", "scale=300:-1", "-q:v", "7", "-f", "mjpeg", "-"]).toString("base64");
+    const jpg = execFileSync("ffmpeg", ["-loglevel", "error", "-i", datei, "-vf", filter, "-q:v", "7", "-f", "mjpeg", "-"]).toString("base64");
     for (let i = 0; i < jpg.length; i += 4000) console.log(`BILD ${bildNr}-${name} ${jpg.slice(i, i + 4000)}`);
   }
 }
@@ -81,6 +82,12 @@ export const frage = async (pfad, body) => { const r = await fetch(`${basis}${pf
 export const stand = async (typ, id) => (await frage("/api/progress")).find((p) => p.mediaType === typ && p.refId === id) ?? { position: 0, watched: false };
 export async function bis(was, text, ms = 40000) { for (const ende = Date.now() + ms; ;) { const w = await was(); if (w) return w; if (Date.now() > ende) throw new Error(`Nicht eingetreten: ${text}`); await warte(500); } }
 export const ok = (text) => console.log(`  ✓ ${text}`);
+/** Gerät neu starten und warten, bis der Startbildschirm da ist. */
+export async function geraetNeuStarten() {
+  adb("reboot"); await warte(8000);
+  await bis(() => { try { return adb("shell", "getprop sys.boot_completed").toString().trim() === "1"; } catch { return false; } }, "das Gerät startet neu", 240000);
+  await warte(6000); sh("input keyevent 82"); sh("wm dismiss-keyguard"); await warte(1500);
+}
 /** Fehlermeldungen der App und des Systems aus dem Android-Protokoll. */
 export const protokoll = (zeilen = 25) => adb("logcat", "-d", "-t", "600", "*:W").toString().split("\n").filter((z) => /ReactNative|AndroidRuntime|ghgflix|Exo|expo/i.test(z)).slice(-zeilen).join("\n");
 export function keinAbsturz(paket) { const text = adb("logcat", "-d", "-b", "crash").toString(); assert.ok(!text.includes(paket), text.slice(-3000)); ok("Kein Absturz im Protokoll"); }

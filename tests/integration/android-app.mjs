@@ -3,9 +3,10 @@
  *    node tests/integration/android-app.mjs pfad/zur.apk */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { KONTO, adb, bild, bis, frage, keinAbsturz, knoten, nurEmulator, ok, protokoll, raeumeAuf, richteKontoEin, sh, sieht, stand, starteServer, stoppeServer, suche, tastatur, tastaturZu, warte, zurueck } from "./android-hilfe.mjs";
+import { KONTO, adb, bild, bis, frage, geraetNeuStarten, keinAbsturz, knoten, nurEmulator, ok, protokoll, raeumeAuf, richteKontoEin, sh, sieht, stand, starteServer, stoppeServer, suche, tastatur, tastaturZu, warte, zurueck } from "./android-hilfe.mjs";
 
 const APK = process.argv[2], PAKET = "com.bastild.ghgflix", PORT = 8484;   // 8484: Nur dort sucht die App von selbst
+const NUR_VIDEO = "crop=1080:640:0:880,scale=640:-1";   // hochkant liegt das Bild in der Mitte
 nurEmulator();
 
 async function tippe(muster, ms) { const k = await sieht(muster, ms); sh(`input tap ${k.x} ${k.y}`); await warte(500); return k; }
@@ -59,16 +60,20 @@ try {
     sh("input keyevent 3"); await warte(2500); const beimVerlassen = (await stand("movie", 1)).position; await warte(6000);
     assert.ok((await stand("movie", 1)).position - beimVerlassen < 2, "Nach dem Verlassen der App lief der Film weiter"); ok("Beim Verlassen der App hält der Film an");
     await oeffne(); await sieht(/^Qualität/, 20000); bild("angehalten");
+    // „Stelle 23" muss zu der Zeit stehen, die oben links ins Testbild eingebrannt ist
+    await tippe(/^Sprache & Untertitel/); bild("spuren"); await tippe(/^Untertitel: (?!Aus)/); await zurueck(); await tippe("Abspielen"); await warte(6000); bild("untertitel", NUR_VIDEO); sh("input keyevent 3"); await warte(1500); await oeffne();
     await tippe(/^Qualität/); await sieht("Automatisch"); bild("qualitaet"); await tippe("360p");
     await bis(() => { try { return /scale=[^ ]*640/.test(execFileSync("pgrep", ["-af", "ffmpeg"]).toString()); } catch { return false; } }, "der Server rechnet auf 360p um"); ok("Qualität 360p kommt vom Server");
     if (suche("Abspielen")) await tippe("Abspielen");
-    await bis(async () => (await stand("movie", 1)).position > beimVerlassen + 8, "läuft in 360p weiter"); const danach = (await stand("movie", 1)).position; assert.ok(danach < beimVerlassen + 40, `Sprung von ${beimVerlassen} auf ${danach}`); bild("360p"); ok("… und läuft an derselben Stelle weiter");
+    await bis(async () => (await stand("movie", 1)).position > beimVerlassen + 8, "läuft in 360p weiter"); const danach = (await stand("movie", 1)).position; assert.ok(danach < beimVerlassen + 60, `Sprung von ${beimVerlassen} auf ${danach}`); bild("360p"); bild("360p-untertitel", NUR_VIDEO); ok("… und läuft an derselben Stelle weiter");
     await zurueck(); await sieht(/Angesehen bis/); bild("detail"); await zurueck(); await sieht("Neu hinzugefügt");
   });
 
   await abschnitt("Untertitel: Schriften des Geräts, Farbwähler", async () => {
     await reiter("Mehr"); const s = await rolleZu("Schrift von diesem Gerät wählen"); sh(`input tap ${s.x} ${s.y}`); await warte(2500);
     const schriften = knoten().map((k) => k.name).filter((n) => /^Schrift (?!suchen|von)/.test(n)); bild("schriften"); assert.ok(schriften.length >= 3, `Nur ${schriften.length} Schriften gefunden`); ok(`Geräteschriften gelesen, z. B. ${schriften.slice(0, 5).map((n) => n.slice(8)).join(", ")}`);
+    const eine = schriften.map((n) => n.slice(8)).find((n) => /Dancing|Carrois|Coming|Cutive/.test(n)) ?? schriften.at(-1).slice(8); const wahl = await rolleZu(`Schrift ${eine}`); sh(`input tap ${wahl.x} ${wahl.y}`); await warte(1200);
+    await rolleZu("So sehen deine Untertitel aus. Auch über zwei Zeilen.", true); bild("schrift-vorschau"); ok(`Schrift ${eine} gewählt`);
     const farbe = await rolleZu(/^Schriftfarbe: /, true); sh(`input tap ${farbe.x} ${farbe.y}`); await sieht(/^Schriftfarbe: Sättigung/); bild("farbwaehler"); ok("Farbwähler öffnet sich");
     // Ein Eingabefeld weit unten muss über der Tastatur bleiben
     const code = await rolleZu("Farbcode"); sh(`input tap 850 ${code.y}`); await bis(tastatur, "die Tastatur geht auf", 8000); await warte(1200); bild("tastatur");
@@ -78,6 +83,7 @@ try {
   await abschnitt("Angemeldet bleiben", async () => {
     sh(`am force-stop ${PAKET}`); await oeffne(); await sieht("Weiterschauen", 40000); assert.ok(!suche("Dein Account")); bild("neustart"); ok("Nach dem Beenden weiter angemeldet");
     const neu = await leistenLage(); assert.ok(Math.abs(neu - leiste) <= 3, `Nach dem Tippen saß die Leiste bei ${leiste}, richtig ist ${neu}`); ok("Unterleiste sitzt auch nach dem Tippen richtig");
+    await geraetNeuStarten(); await oeffne(); await sieht("Weiterschauen", 60000); assert.ok(!suche("Dein Account")); bild("nach-geraetestart"); ok("Nach einem Neustart des Handys weiter angemeldet");
     adb("install", "-r", APK); await oeffne(); await sieht("Weiterschauen", 40000); ok("Nach einem Update weiter angemeldet");
     await stoppeServer(); sh(`am force-stop ${PAKET}`); await oeffne(); await sieht("Dein Server antwortet gerade nicht", 40000); bild("server-weg");
     await starteServer(); await sieht("Weiterschauen", 60000); ok("Server kurz weg: Die App wartet und meldet nicht ab");
@@ -95,7 +101,9 @@ try {
     await tippe(/^Film\b/); await tippe(/^(Abspielen|Fortsetzen)/); const vor = (await stand("movie", 1)).position;
     await bis(async () => (await stand("movie", 1)).position > vor + 5, "der Film läuft");
     const beim = (await stand("movie", 1)).position; sh("svc wifi disable; svc data disable"); await warte(75000); bild("ohne-netz"); sh("svc wifi enable; svc data enable");
-    await bis(async () => (await stand("movie", 1)).position > beim + 15, "nach der Unterbrechung geht es weiter", 100000); bild("wieder-da"); ok("Ohne Netz überbrückt, danach läuft der Film von selbst weiter");
+    // Die erste Meldung ist nur der Stand, bei dem der Vorrat aufgebraucht war. Erst was danach kommt, zählt.
+    const stehenGeblieben = await bis(async () => { const p = (await stand("movie", 1)).position; return p > beim && p; }, "die App meldet sich wieder", 60000), ab = Date.now();
+    await bis(async () => (await stand("movie", 1)).position > stehenGeblieben + 12, `nach der Unterbrechung geht es weiter (steht bei ${stehenGeblieben} s)`, 90000); bild("wieder-da"); ok(`Über eine Minute ohne Netz: Der Film steht bei ${stehenGeblieben.toFixed(0)} s und läuft danach von selbst weiter (12 s Film nach ${Math.round((Date.now() - ab) / 1000)} s)`);
   });
 
   keinAbsturz(PAKET);

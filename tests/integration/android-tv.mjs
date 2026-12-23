@@ -7,10 +7,16 @@ import { KONTO, adb, bild, bis, keinAbsturz, knoten, nurEmulator, ok, protokoll,
 const APK = process.argv[2], PAKET = "com.bastild.ghgflix.tv";
 nurEmulator();
 const TASTE = { hoch: 19, runter: 20, links: 21, rechts: 22, ok: 23, zurueck: 4, fertig: 66 };
-const druecke = async (...tasten) => { for (const t of tasten) { sh(`input keyevent ${TASTE[t]}`); await warte(450); } };
+const druecke = async (...tasten) => { for (const t of tasten) { sh(`input keyevent ${TASTE[t]}`); await warte(450); await melde(t); } };
+/** DIAGNOSE=1: nach jeder Taste Auswahl, Android-Fokus und Tastatur ins Protokoll. */
+async function melde(taste) {
+  if (!process.env.DIAGNOSE) return;
+  const l = knoten(), f = l.find((k) => k.fokus), im = sh("dumpsys input_method");
+  console.log(`    [${taste}] Auswahl „${auswahl(l)}" · Fokus ${f ? `${f.art.split(".").pop()} „${f.text}"` : "keiner"} · Tastatur ${/mInputShown=true/.test(im) ? "offen" : "zu"} · ${/mCurMethodId=(\S+)/.exec(im)?.[1] ?? "?"}`);
+}
 const tippe = async (text) => { await druecke("ok"); sh(`input text '${text}'`); await druecke("fertig"); };
 /** Was hat gerade die Markierung? Die App kennzeichnet es selbst (testID "tv-focus"). */
-const auswahl = () => { const l = knoten(), k = l.find((x) => x.kennung.endsWith("tv-focus")); if (!k) return ""; return k.name || l.filter((x) => x.text && Math.abs(x.y - k.y) < 60 && Math.abs(x.x - k.x) < 200).map((x) => x.text).join(" "); };
+const auswahl = (l = knoten()) => { const k = l.find((x) => x.kennung.endsWith("tv-focus")); if (!k) return ""; return k.name || l.filter((x) => x.text && Math.abs(x.y - k.y) < 60 && Math.abs(x.x - k.x) < 200).map((x) => x.text).join(" "); };
 const markiert = (muster, text) => bis(() => muster.test(auswahl()), `Auswahl auf ${text}, liegt auf „${auswahl()}“`, 20000);
 
 try {

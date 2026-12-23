@@ -1,8 +1,8 @@
 # Probebau der Handy- und der TV-App: Übersetzt der Android-Teil, stimmt das Paket? Danach
-# läuft die Handy-APK in einem Emulator gegen einen echten Server (android-app.mjs).
-# Zum Verteilen taugt das Ergebnis nicht:
-# Es ist mit einem Testschlüssel unterschrieben und lässt sich nicht über die richtige
-# App installieren. Die baut EAS mit dem hinterlegten Schlüssel (siehe UEBERGABE.md).
+# laufen beide APKs in Emulatoren gegen einen echten Server (android-app.mjs, android-tv.mjs).
+# Zum Verteilen taugt das Ergebnis nicht: Es ist mit einem Testschlüssel unterschrieben und
+# lässt sich nicht über die richtige App installieren. Die baut EAS mit dem hinterlegten
+# Schlüssel (siehe UEBERGABE.md).
 name: APK-Probebau
 
 on:
@@ -30,13 +30,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      # Der Bau dauert acht Minuten. Ist an der App nichts anders, genügt die APK vom letzten Mal.
+      - uses: actions/cache@v4
+        id: vorhanden
+        with:
+          path: ${{ matrix.datei }}
+          key: apk-${{ matrix.art }}-${{ hashFiles('mobile/**', '!mobile/test/**', 'tv/**', 'shared/**') }}
       - uses: actions/setup-java@v4
+        if: steps.vorhanden.outputs.cache-hit != 'true'
         with:
           distribution: temurin
           java-version: 17
-      - run: npm ci --prefix mobile
       - name: Bauen
-        run: npm run build:${{ matrix.art }} --prefix mobile
+        if: steps.vorhanden.outputs.cache-hit != 'true'
+        run: |
+          npm ci --prefix mobile
+          npm run build:${{ matrix.art }} --prefix mobile
       - name: Paket prüfen
         run: |
           apk=$(ls ${{ matrix.datei }})
@@ -66,6 +75,7 @@ jobs:
     timeout-minutes: 30
     env:
       BILDER_INS_PROTOKOLL: '1'
+      DIAGNOSE: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
