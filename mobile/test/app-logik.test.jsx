@@ -9,6 +9,22 @@ import { sucheTitel } from "../src/SuchSeite.js";
 const HEIM = "http://192.168.1.5:8484", DOMAIN = "https://filme.example";
 const angemeldet = { list: [{ name: "Gefunden", url: HEIM }], manualUrl: HEIM, serverToken: "zutritt", token: "sitzung", profile: 3, serverId: "s1" };
 
+describe("Leitung messen", () => {
+  it("merkt sich ein Funkloch nicht als langsame Leitung", async () => {
+    const { leitungMessen } = await vi.importActual("../src/leitung.js");
+    vi.useFakeTimers();
+    let loch = true;
+    vi.stubGlobal("fetch", vi.fn((url, { signal }) => loch
+      ? new Promise((_, nein) => signal.addEventListener("abort", () => nein(new Error("aus"))))
+      : new Promise((ja) => setTimeout(() => ja({ ok: true, blob: async () => ({}) }), 60))));
+    const messen = async () => { const p = leitungMessen({ base: HEIM }); await vi.advanceTimersByTimeAsync(3000); return p; };
+    expect(await messen()).toBe(200);
+    loch = false; expect(await messen()).toBeGreaterThan(5000);
+    const anfragen = fetch.mock.calls.length; await messen(); expect(fetch.mock.calls.length).toBe(anfragen);   // ein echtes Ergebnis gilt weiter
+    vi.unstubAllGlobals(); vi.useRealTimers();
+  });
+});
+
 describe("Server neu verbinden", () => {
   it("behält beim selben Server Anmeldung und Profil und merkt sich beide Adressen", () => {
     const neu = nachVerbinden(angemeldet, { url: DOMAIN + "/", serverId: "s1" });

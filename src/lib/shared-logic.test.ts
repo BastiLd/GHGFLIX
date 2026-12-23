@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { availableQuality, createAutoQuality, measureBandwidth, qualityChoices, qualityLevels, qualityName, resolutionLabel } from "../../shared/quality.js";
 import { initialSeason, neighbours, nextEpisode, rememberSeason } from "../../shared/seasons.js";
 import { findTrack, rememberTracks, sameLanguage, trackChoice } from "../../shared/tracks.js";
@@ -6,6 +6,7 @@ import { hexToHsv, hsvToHex, parseHex, textOn } from "../../shared/colors.js";
 import { APP_THEMES, BRAND, normalizeDesign, themeColors } from "../../shared/design.js";
 import { cssFontFamily, mpvSubtitleProps, normalizeSubtitle } from "../../shared/player-settings.js";
 import { versionLabels } from "../../shared/movies.js";
+import { NETWORK_WAITS, waitForServer } from "../../shared/offline.js";
 
 const film = { height: 1080, width: 1920, kbps: 12000, stufen: [{ id: "high", height: 1080, kbps: 8160 }, { id: "medium", height: 720, kbps: 4160 }, { id: "low", height: 480, kbps: 2128 }, { id: "mini", height: 360, kbps: 996 }, { id: "minimal", height: 240, kbps: 464 }] };
 
@@ -148,6 +149,33 @@ describe("Untertitelstil für mpv (Windows)", () => {
     const names = mpvSubtitleProps(normalizeSubtitle({ backgroundOpacity: 0, edgeStyle: "shadow", edgeColor: "#ff0000", edgeWidth: 4 })), at = (n: string) => names.findIndex(([k]) => k === n);
     expect(names[at("sub-back-color")][1]).toBe("#00000000"); expect(names[at("sub-shadow-color")][1]).toBe("#ffff0000");
     expect(at("sub-shadow-color")).toBeGreaterThan(at("sub-back-color")); expect(names[at("sub-shadow-offset")][1]).toBe(4);
+  });
+});
+
+describe("Server nicht erreichbar", () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+  it("versucht es über eine Minute lang, bevor der Player aufgibt", () => {
+    expect(NETWORK_WAITS.reduce((a, b) => a + b, 0)).toBeGreaterThan(60000);
+  });
+  it("macht genau einmal weiter, sobald der Server wieder antwortet", async () => {
+    let da = false; const weiter = vi.fn(), vorbei = vi.fn();
+    waitForServer(async () => { if (!da) throw new Error("offline"); return true; }, weiter, vorbei);
+    await vi.advanceTimersByTimeAsync(180000); expect(weiter).not.toHaveBeenCalled();
+    da = true; await vi.advanceTimersByTimeAsync(60000);
+    expect(weiter).toHaveBeenCalledTimes(1); expect(vorbei).not.toHaveBeenCalled();
+  });
+  it("startet nichts mehr nach einer Viertelstunde oder nach dem Schließen", async () => {
+    let da = false; const weiter = vi.fn(), vorbei = vi.fn();
+    waitForServer(() => da, weiter, vorbei);
+    await vi.advanceTimersByTimeAsync(16 * 60000); expect(vorbei).toHaveBeenCalledTimes(1);
+    const halt = waitForServer(() => da, weiter); halt(); da = true;
+    await vi.advanceTimersByTimeAsync(60000); expect(weiter).not.toHaveBeenCalled();
+  });
+  it("fragt bei einer hängenden Leitung nicht mehrfach gleichzeitig", async () => {
+    const frage = vi.fn(() => new Promise(() => {})), halt = waitForServer(frage, () => {});
+    await vi.advanceTimersByTimeAsync(60000); halt();
+    expect(frage).toHaveBeenCalledTimes(1);
   });
 });
 

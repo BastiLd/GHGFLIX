@@ -34,8 +34,9 @@ export async function leitungMessen({ base, token = "", profil = 0, mobil = fals
     daten?.close?.();
   });
   clearTimeout(zeit);
-  // Abgebrochen heißt: selbst die kleine Probe kam nicht durch → sehr langsam.
-  const wert = kbps ?? (!unbekannt && abbruch.signal.aborted ? 200 : null);
-  zuletzt = { schluessel, kbps: wert, um: Date.now() };
-  return wert;
+  // Abgebrochen heißt: selbst die kleine Probe kam nicht durch → sehr langsam. Gemerkt wird
+  // das nicht, sonst begänne nach einem Funkloch alles zehn Minuten lang in der kleinsten Stufe.
+  if (kbps === null && !unbekannt && abbruch.signal.aborted) { zuletzt = null; return 200; }
+  zuletzt = { schluessel, kbps, um: Date.now() };
+  return kbps;
 }

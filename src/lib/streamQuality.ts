@@ -57,10 +57,11 @@ export async function bandwidth(maxAge = 600_000): Promise<number | null> {
     await r.arrayBuffer();
   }, () => performance.now());
   clearTimeout(timer);
-  // Abgebrochen heißt: selbst die kleine Probe kam nicht durch → sehr langsam.
-  const value = kbps ?? (abort.signal.aborted ? 200 : null);
-  measured = { kbps: value, at: Date.now() };
-  return value;
+  // Abgebrochen heißt: selbst die kleine Probe kam nicht durch → sehr langsam. Gemerkt wird
+  // das nicht, sonst begänne nach einem Funkloch alles zehn Minuten lang in der kleinsten Stufe.
+  if (kbps === null && abort.signal.aborted) { measured = null; return 200; }
+  measured = { kbps, at: Date.now() };
+  return kbps;
 }
 
 /** Automatik für diese Datei. `playable`: Kann der Player das Original selbst abspielen? */
@@ -74,12 +75,6 @@ export async function prepareAuto(info: WebPlayInfo, playable = info.direct): Pr
   next.start(levels.length > 1 ? await bandwidth() : null, { cellular: conn?.type === "cellular" });
   return next;
 }
-
-/* Neustart an derselben Stelle. Nach drei Versuchen ohne Fortschritt ist Schluss:
-   Dann ist die Datei wirklich zu Ende oder kaputt. Ist nur das Netz weg (Tunnel,
-   Aufzug), lohnt Geduld — gut eine Minute lang. */
-export const SERVER_WAITS = [0, 1500, 4000];
-export const NETWORK_WAITS = [0, 1500, 3000, 6000, 12000, 15000, 15000, 15000];
 
 export async function serverReachable(): Promise<boolean> {
   const abort = new AbortController(), timer = setTimeout(() => abort.abort(), 4000);

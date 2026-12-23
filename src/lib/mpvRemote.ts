@@ -13,7 +13,8 @@ import * as native from "tauri-plugin-mpv-api";
 import { invoke } from "./backend";
 import { withToken } from "./platform";
 import type { AutoQuality, QualityInfo } from "../../shared/quality.js";
-import { NETWORK_WAITS, SERVER_WAITS, activeLevel, bandwidth, chapterTarget, prepareAuto, saveStreamQuality, serverReachable, streamProblem, webStreamQuality, type WebPlayInfo } from "./streamQuality";
+import { NETWORK_WAITS, OFFLINE, OFFLINE_WAITING, SERVER_WAITS } from "../../shared/offline.js";
+import { activeLevel, bandwidth, chapterTarget, prepareAuto, saveStreamQuality, serverReachable, streamProblem, webStreamQuality, type WebPlayInfo } from "./streamQuality";
 
 type Observer = (e: { name: string; data: unknown }) => void;
 interface MpvTrack { id: number; type: string; selected?: boolean; lang?: string; title?: string; codec?: string; forced?: boolean }
@@ -194,7 +195,7 @@ async function interrupted(eof: boolean) {
   }
   // Auch der Neustart liefert ab hier nichts mehr: Die Datei ist kürzer als angegeben.
   if (eof && reachable) return finish();
-  const text = reachable ? await streamProblem(R.url) : "Der Server ist gerade nicht erreichbar. Bitte Verbindung prüfen und erneut versuchen.";
+  const text = reachable ? await streamProblem(R.url) : R.wantsPlay ? OFFLINE_WAITING : OFFLINE;
   if (run === revision) emit("ghg-error", text || "Die Wiedergabe ist unterbrochen. Bitte erneut versuchen.");
 }
 

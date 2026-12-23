@@ -25,6 +25,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { applySubtitleStyle, cancelPendingLoad, command, destroy, getProperty, init, observeProperties, partTitle, setProperty, srtToVtt, webTogglePip, webQualityState, webStreamQuality } from "../lib/mpv";
+import { OFFLINE, OFFLINE_WAITING, waitForServer } from "../../shared/offline.js";
 import { qualityChoices, qualityName, type QualityInfo } from "../../shared/quality.js";
 import { neighbours } from "../../shared/seasons.js";
 import { findTrack, sameLanguage, trackChoice } from "../../shared/tracks.js";
@@ -37,6 +38,7 @@ import { useStore } from "../lib/store";
 import { rememberTrackChoice, rememberedTracks } from "../lib/trackMemory";
 import { applyMiniMargins, playback, usePlayback } from "../lib/playback";
 import { uiPrefs } from "../lib/uiPrefs";
+import { serverReachable } from "../lib/streamQuality";
 import { pickVersion, splitParts } from "../lib/versions";
 import type { Episode, MediaVersion } from "../lib/types";
 import { Wordmark } from "../components/Brand";
@@ -295,6 +297,16 @@ export default function Player() {
   useEffect(() => {
     errorRef.current = error != null;
   }, [error]);
+  const retryPlayback = useCallback(() => {
+    if (!pathRef.current) return;
+    setError(null);
+    tracksLoadedRef.current = false;
+    void command("loadfile", [pathRef.current, { start: posRef.current > 5 ? posRef.current : 0 }]).catch((e) => setError(String(e)));
+  }, []);
+  useEffect(() => {
+    if (error !== OFFLINE_WAITING) return;
+    return waitForServer(serverReachable, retryPlayback, () => setError(OFFLINE));
+  }, [error, retryPlayback]);
   useEffect(() => {
     titleRef.current = title;
     subtitleRef.current = subtitle;
@@ -1384,11 +1396,7 @@ export default function Player() {
             <p className="text-ghg-red font-bold text-lg mb-3">Wiedergabe-Fehler</p>
             <p className="text-sm text-ghg-muted whitespace-pre-wrap">{error}</p>
             <div className="mt-5 flex justify-center gap-3">
-              {usesServer() && pathRef.current && <button className="px-4 py-2 rounded-lg bg-ghg-red hover:bg-ghg-red-bright" onClick={() => {
-                setError(null);
-                tracksLoadedRef.current = false;
-                void command("loadfile", [pathRef.current!, { start: posRef.current > 5 ? posRef.current : 0 }]).catch((e) => setError(String(e)));
-              }}>Erneut versuchen</button>}
+              {usesServer() && pathRef.current && <button className="px-4 py-2 rounded-lg bg-ghg-red hover:bg-ghg-red-bright" onClick={retryPlayback}>Erneut versuchen</button>}
               <button onClick={goBack} className="px-4 py-2 rounded-lg bg-ghg-surface2 hover:bg-ghg-elevated">Zurück</button>
             </div>
           </div>

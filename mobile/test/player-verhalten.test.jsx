@@ -135,6 +135,23 @@ it("Tunnel: Der Player versucht es eine Minute lang weiter, mit Hinweis und ohne
   expect(p.playing).toBe(true);
 });
 
+it("Router-Neustart: Nach dem Aufgeben geht es von selbst weiter, an derselben Stelle", async () => {
+  await flush(() => render(draw()));
+  const alt = players[0]; act(() => { alt.ready(); alt.time(33); });
+  const weg = () => flush(() => alt.fail("Source error java.net.ConnectException: Failed to connect to /192.168.1.5:8484"));
+  for (const ms of [0, 1500, 3000, 6000, 12000, 15000, 15000, 15000]) { await weg(); await flush(() => vi.advanceTimersByTime(ms)); }
+  await weg();
+  expect(screen.getByRole("alert").textContent).toContain("Sobald er wieder antwortet");
+  await flush(() => vi.advanceTimersByTime(60000)); expect(players).toHaveLength(1);
+  antworten = [{ status: 200, text: "{}" }]; fetch.mockClear();
+  await flush(() => vi.advanceTimersByTime(10000)); expect(fetch.mock.calls[0][0]).toBe("http://fixture/api/ping"); expect(players).toHaveLength(1);   // irgendein anderes Gerät
+  antworten = [{ status: 200, text: JSON.stringify({ app: "ghgflix-server" }) }];
+  await flush(() => vi.advanceTimersByTime(10000)); await flush();
+  const neu = players.at(-1); expect(neu).not.toBe(alt);
+  await flush(() => neu.ready()); expect(neu.currentTime).toBe(33); expect(neu.playing).toBe(true);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
 it("gibt der Server die Datei nicht heraus, steht sein Grund da, statt sinnlos umzuwandeln", async () => {
   await flush(() => render(draw()));
   antworten = [{ status: 404, text: JSON.stringify({ error: "Die Videodatei ist gerade nicht erreichbar." }) }];

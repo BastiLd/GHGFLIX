@@ -66,9 +66,11 @@ import { Icon } from "./Icons.js";
 import { SpurenDialog } from "./SpurenDialog.js";
 import { istTVProdukt } from "./produkt.js";
 import { legacySubtitle, normalizeSubtitle, normalizeGestures } from "../../shared/player-settings.js";
+import { NETWORK_WAITS, OFFLINE, OFFLINE_WAITING, SERVER_WAITS, waitForServer } from "../../shared/offline.js";
 import { availableQuality, createAutoQuality, qualityChoices, qualityLevels, qualityName } from "../../shared/quality.js";
 import { trackChoice } from "../../shared/tracks.js";
 import { leitungMessen, mobileDaten } from "./leitung.js";
+import { ping } from "./netzsuche.js";
 import { NativeSubtitleEditor, NativePreferenceFields, SubtitlePreview, SubtitleText, GESTURE_FIELDS } from "./PlayerSettingsEditor.js";
 import { PlayerGestureSurface } from "./PlayerGestureSurface.js";
 import { PlayerScrubber } from "./PlayerScrubber.js";
@@ -96,10 +98,7 @@ const KARTE_AB = 15;
 /** Die Verbindung ist weg — im Gegensatz zu einem Format, das das Gerät nicht kann. */
 const NETZFEHLER = /(unable|failed) to connect|time[d ]*\s?out|resolve host|unknownhost|no route|unreachable|connection (reset|abort|refused|closed)|broken pipe|unexpected end of stream|ssl|network/i;
 const ANTWORT = /response code:? *(\d{3})/i;
-/* Wartezeiten vor jedem neuen Versuch. Unterwegs ist das Netz oft eine halbe Minute weg
-   (Tunnel, Aufzug): Danach soll es von selbst weitergehen. Lehnt dagegen der Server ab,
-   hilft langes Warten nicht. */
-const VERSUCHE = { server: [0, 1500, 4000], netz: [0, 1500, 3000, 6000, 12000, 15000, 15000, 15000] };
+const VERSUCHE = { server: SERVER_WAITS, netz: NETWORK_WAITS };
 
 /** Bildformate, die Android-Geräte in der Regel selbst können. */
 const ANDROID_BILD = ["h264", "hevc", "vp8", "vp9", "av1", "mpeg4"];
@@ -119,6 +118,7 @@ async function serverGrund(uri) {
 
 export function PlayerScreen(props) {
   const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
   const titel = `${props.type}:${props.id}`;
   const identity = JSON.stringify([props.base, props.conn?.profile, props.type, props.id, attempt]);
 
@@ -151,7 +151,7 @@ export function PlayerScreen(props) {
   useEffect(() => () => { if (drehbar) void playerDevice.setPlayerWindow(false); }, [drehbar]);
   const drehen = () => setQuer((alt) => { einstellungenSichern({ ...einstellungenJetzt(), querformat: !alt }); return !alt; });
 
-  return <PlayerSession key={identity} {...props} merkzettel={merkzettel} quer={quer} drehen={drehbar ? drehen : null} retry={() => setAttempt((n) => n + 1)} />;
+  return <PlayerSession key={identity} {...props} merkzettel={merkzettel} quer={quer} drehen={drehbar ? drehen : null} retry={retry} />;
 }
 
 function PlayerSession({ api, pop, push, base, conn, type, id, title, subtitle, showId, nextEp: initialNextEp, prevEp: initialPrevEp, retry, quer, drehen, merkzettel }) {
@@ -487,8 +487,13 @@ function PlayerSession({ api, pop, push, base, conn, type, id, title, subtitle, 
     const quelle = quelleRef.current, grund = quelle?.uri ? await serverGrund(quelle.uri) : null;
     if (!lebtRef.current || quelleRef.current !== quelle) return;
     setPuffert(false);
-    setFehler(grund || (netz ? "Der Server ist gerade nicht erreichbar. Prüfe deine Verbindung und versuche es erneut." : "Dieses Medium konnte nicht abgespielt werden. Bitte erneut versuchen."));
+    // War pausiert, bleibt es beim Knopf: Sonst liefe plötzlich Ton los.
+    setFehler(grund || (!netz ? "Dieses Medium konnte nicht abgespielt werden. Bitte erneut versuchen." : laufWunsch.current ? OFFLINE_WAITING : OFFLINE));
   }, []);
+  useEffect(() => {
+    if (fehler !== OFFLINE_WAITING) return;
+    return waitForServer(() => AppState.currentState !== "background" && ping(base, 4000), retry, () => setFehler(OFFLINE));
+  }, [fehler, base, retry]);
 
   /** Andere Stufe an derselben Stelle weiterspielen. */
   const wechsleStufe = useCallback((neu, hinweis) => {

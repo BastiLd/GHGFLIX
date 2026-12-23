@@ -5,6 +5,8 @@ vi.mock("./platform",()=>({IS_TAURI:false,withToken:(s:string)=>s}));
 vi.mock("./backend",()=>({invoke:mocks.invoke}));
 vi.mock("tauri-plugin-mpv-api",()=>({}));
 import {command,destroy,init,getProperty,setProperty,observeProperties,cancelPendingLoad} from "./mpv";
+import {bandwidth} from "./streamQuality";
+import {NETWORK_WAITS,OFFLINE,OFFLINE_WAITING} from "../../shared/offline.js";
 const info=(id:number,direct=true)=>({id,mediaType:"episode",duration:id*100,direct,directUrl:`/video${id}`,transcodeUrl:`/transcode?id=${id}`,audioStreams:[],subtitleStreams:[],chapters:[]});
 beforeEach(()=>{
   mocks.invoke.mockReset();
@@ -108,6 +110,32 @@ it("a network gap keeps the direct file instead of converting the whole film",as
     expect(v.getAttribute("src")).toContain("/transcode?id=1");
     un();
   } finally { await setProperty("ghg-quality","auto");vi.useRealTimers();vi.unstubAllGlobals(); }
+});
+it("a long outage ends with a screen that continues by itself, but not if the film was paused",async()=>{
+  vi.useFakeTimers();
+  try {
+    vi.stubGlobal("fetch",vi.fn(async()=>{throw TypeError("offline");}));
+    const errors:string[]=[];const un=await observeProperties([],e=>{if((e.name as string)==="ghg-error")errors.push(String(e.data));});
+    for(const pausiert of [false,true]){
+      mocks.invoke.mockResolvedValue(info(1));await command("loadfile",["one"]);await setProperty("pause",pausiert);
+      for(const ms of NETWORK_WAITS){fehler(2);await warten(ms+10);}
+      expect(errors).toEqual([]);
+      fehler(2);await warten(10);
+      expect(errors.splice(0)).toEqual([pausiert?OFFLINE:OFFLINE_WAITING]);
+    }
+    un();
+  } finally { vi.useRealTimers();vi.unstubAllGlobals(); }
+});
+it("a dead spot is not remembered as a slow connection",async()=>{
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(Date.now()+3_600_000);   // frühere Tests haben die Uhr vorgestellt
+    let dead=true;
+    vi.stubGlobal("fetch",vi.fn((_:string,{signal}:{signal:AbortSignal})=>dead?new Promise((_,no)=>signal.addEventListener("abort",()=>no(Error("aborted")))):new Promise(yes=>setTimeout(()=>yes({ok:true,arrayBuffer:async()=>new ArrayBuffer(0)}),60))));
+    const measure=async(age?:number)=>{const p=bandwidth(age);await warten(3000);return p;};
+    expect(await measure(0)).toBe(200);
+    dead=false;expect(await measure()).toBeGreaterThan(5000);
+  } finally { vi.useRealTimers();vi.unstubAllGlobals(); }
 });
 it("a refused conversion shows the server's reason after three tries",async()=>{
   vi.useFakeTimers();

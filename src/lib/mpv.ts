@@ -19,7 +19,8 @@ import { IS_TAURI, withToken, usesServer } from "./platform";
 import { attachRemote, cancelRemoteLoad, detachRemote, getRemoteProperty, observeRemote, remoteCommand, remoteQualityState, setRemoteProperty } from "./mpvRemote";
 import { cssFontFamily, mpvSubtitleProps, normalizeSubtitle, rgba, type SubtitleStyle } from "../../shared/player-settings.js";
 import type { AutoQuality, QualityInfo } from "../../shared/quality.js";
-import { NETWORK_WAITS, SERVER_WAITS, activeLevel as levelOf, bandwidth, chapterTarget, prepareAuto, saveStreamQuality, serverReachable, streamProblem, webStreamQuality, type WebPlayInfo } from "./streamQuality";
+import { NETWORK_WAITS, OFFLINE, OFFLINE_WAITING, SERVER_WAITS } from "../../shared/offline.js";
+import { activeLevel as levelOf, bandwidth, chapterTarget, prepareAuto, saveStreamQuality, serverReachable, streamProblem, webStreamQuality, type WebPlayInfo } from "./streamQuality";
 
 export { webStreamQuality, type WebPlayInfo };
 
@@ -226,7 +227,7 @@ async function streamFailed(v: HTMLVideoElement) {
   if (revision !== streamRevision || !S.info) return;
   if (!reachable) {
     if (recover(at, NETWORK_WAITS)) { if (recovery.tries === 2) emit("ghg-notice", "Verbindung unterbrochen – neuer Versuch …"); return; }
-    emit("ghg-error", "Der Server ist gerade nicht erreichbar. Bitte Verbindung prüfen und erneut versuchen.");
+    emit("ghg-error", S.wantsPlay ? OFFLINE_WAITING : OFFLINE);
     return;
   }
   if (!S.transcoding) {
