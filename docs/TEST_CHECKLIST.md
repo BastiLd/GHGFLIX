@@ -4,23 +4,23 @@ Masterplan QA-005. Kurz durchklicken, Häkchen setzen. Dauer: ca. 20 Minuten.
 
 ## Neu in 3.8.0 — nur am echten Gerät prüfbar
 
+Anmeldung, Netzausfall, Qualität, Untertitel, Schriften, Tastatur und Fernbedienung prüft GitHub
+bei jeder Änderung in Emulatoren (Workflow **APK-Probebau**). Übrig bleibt, was ein Emulator
+nicht kann:
+
 Handy:
 
-- [ ] Neue APK über die vorhandene installieren: Anmeldung und Einstellungen bleiben
-- [ ] Folge starten: kein Statusleisten-Rand, Drehknopf dreht auch bei gesperrter Drehung, beim Verlassen ist alles wie vorher
-- [ ] Film mit AC3- oder DTS-Ton: Ton ist zu hören
+- [ ] Neue APK über die vorhandene installieren (echter Schlüssel): Anmeldung und Einstellungen bleiben
 - [ ] Halten für 2×: Stimmen klingen normal
-- [ ] Flugmodus für 20 Sekunden an und aus: Die Folge läuft von selbst weiter
+- [ ] Film mit AC3- oder DTS-Ton: Ton ist zu hören
 - [ ] Bildschirm sperren und Kopfhörer abziehen: Beides hält an
-- [ ] Einstellungen → Untertitel → **Schrift von diesem Gerät**: Schriften erscheinen und wirken im Player
-- [ ] Profil bearbeiten mit offener Tastatur: Felder und **Speichern** bleiben sichtbar
-- [ ] Suche → Film → Zurück: Suchtext und Position sind noch da
+- [ ] Drehknopf im Player auch bei gesperrter Bildschirmdrehung, Knöpfe neben der Kamera-Aussparung
 
 Fernseher:
 
 - [ ] `http://<ip>:8484/apk/tv` in „Downloader“: Installation, Eintrag im Startmenü
-- [ ] → fünfmal bei ausgeblendeter Leiste: spult fünfmal
-- [ ] **Qualität** mit der Fernbedienung ändern
+- [ ] Mit der echten Fernbedienung: Start, Serien, Einstellungen, dann Home-Taste und zurück in die App. Jeder Druck kommt an
+- [ ] Film mit Dolby- oder DTS-Ton über Soundbar oder Receiver
 
 Windows:
 

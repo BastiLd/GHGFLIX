@@ -18,8 +18,8 @@ async function melde(taste) {
 async function tippe(text, weg) {
   await druecke("ok"); await bis(tastatur, "die Bildschirmtastatur öffnet sich beim ersten OK", 8000);
   sh(`input text '${text}'`); await warte(600); bild(`tv-tastatur-${weg}`);
-  if (weg === "haken") {   // ✓ auf der Bildschirmtastatur: ganz unten, siebte Taste von links
-    sh("input keyevent 20 20 20 20 20"); sh("input keyevent 21 21 21 21 21 21 21"); sh("input keyevent 22 22 22 22 22 22"); await warte(500); bild("tv-haken", "scale=640:-1"); sh("input keyevent 23");
+  if (weg === "haken") {   // ✓ auf der Bildschirmtastatur, vom Wortvorschlag aus: fünfmal ↓, viermal →
+    sh("input keyevent 20 20 20 20 20"); sh("input keyevent 22 22 22 22"); await warte(500); bild("tv-haken", "scale=640:-1"); sh("input keyevent 23");
   } else await druecke(weg);
   await bis(() => !tastatur(), `die Tastatur schließt sich (${weg})`, 8000); await warte(500); await melde(weg);
 }

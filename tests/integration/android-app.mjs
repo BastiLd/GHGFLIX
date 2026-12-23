@@ -103,6 +103,17 @@ try {
     await reiter("Serien"); await tippe(/^Testserie/); await sieht(/Staffel 3 · 2 Folgen/); ok("Die Serie öffnet bei Staffel 3, auch nach einem Neustart");
   });
 
+  await abschnitt("Querformat mit Kamera-Aussparung, große Schrift", async () => {
+    const LOCH = "com.android.internal.display.cutout.emulation.tall";
+    try {
+      sh(`cmd overlay enable --user 0 ${LOCH}`); sh("settings put system font_scale 1.3"); await warte(4000); await oeffne(); await sieht("Neu hinzugefügt"); bild("grosse-schrift");
+      await tippe(/^Film\b/); await warte(800); bild("grosse-schrift-film"); await tippe(/^(Abspielen|Fortsetzen)/); await warte(4000); sh("input keyevent 3"); await warte(1500); await oeffne(); await sieht("Im Querformat ansehen"); bild("grosse-schrift-player");
+      await tippe("Im Querformat ansehen"); await warte(2500); bild("quer", "scale=900:-1"); const quer = knoten(); assert.ok(Math.max(...quer.map((k) => k.x)) > 1100, "Das Bild dreht sich nicht ins Querformat");
+      for (const name of ["Wiedergabe verlassen", "Optionen"]) assert.ok(suche(name, quer), `Im Querformat fehlt „${name}"`);
+      await zurueck(); await sieht(/^(Abspielen|Fortsetzen)/); await warte(1500); bild("wieder-hoch"); assert.ok(Math.max(...knoten().map((k) => k.x)) < 1080, "Nach dem Player bleibt das Handy im Querformat"); ok("Querformat und zurück, auch mit Aussparung und großer Schrift");
+    } finally { sh(`cmd overlay disable --user 0 ${LOCH}`); sh("settings put system font_scale 1.0"); await warte(3000); }
+  });
+
   await abschnitt("Netz über eine Minute weg", async () => {
     await tippe(/^Film\b/); await tippe(/^(Abspielen|Fortsetzen)/); const vor = (await stand("movie", 1)).position;
     await bis(async () => (await stand("movie", 1)).position > vor + 5, "der Film läuft");
