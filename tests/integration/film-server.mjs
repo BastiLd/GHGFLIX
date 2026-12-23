@@ -1,8 +1,9 @@
-// Echter Server für windows-mpv.test.ts: ein Film (10 Minuten, 720p) mit zwei Tonspuren,
-// eingebetteten Untertiteln („Stelle 12" bei Sekunde 12) und einer Untertiteldatei daneben.
-// Läuft als eigener Prozess, damit der Test ihn mitten im Film abschalten kann.
+// Echter Server für windows-mpv.test.ts und android-app.mjs, nur mit erzeugten Testdaten:
+// ein Film (10 Minuten, 720p) mit zwei Tonspuren, eingebetteten Untertiteln („Stelle 12"
+// bei Sekunde 12) und einer Untertiteldatei daneben, dazu eine Serie mit drei Staffeln.
+// Läuft als eigener Prozess, damit ein Test ihn mitten im Film abschalten kann.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const dir = process.env.DATA_DIR, medien = join(dir, "medien"), film = join(medien, "Film.mkv");
@@ -17,6 +18,15 @@ if (!existsSync(film)) {
     "-i", join(dir, "stellen.srt"), "-map", "0", "-map", "1", "-map", "2", "-map", "3", "-metadata:s:a:0", "language=ger", "-metadata:s:a:1", "language=eng", "-metadata:s:s:0", "language=ger",
     "-c:v", "libx264", "-preset", "ultrafast", "-g", "10", "-pix_fmt", "yuv420p", "-c:a", "aac", "-c:s", "srt", film], { encoding: "utf8" });
   if (r.status !== 0) throw new Error(r.stderr);
-  openDb().prepare("INSERT INTO movies(id,title,path,added_at) VALUES(1,'Film',?,1)").run(film);
+  const db = openDb();
+  db.prepare("INSERT INTO movies(id,title,path,added_at) VALUES(1,'Film',?,1)").run(film);
+  db.prepare("INSERT INTO shows(id,title,added_at) VALUES(1,'Testserie',2)").run();
+  const folge = join(medien, "folge.mp4");
+  spawnSync("ffmpeg", ["-y", "-loglevel", "error", "-ss", "0", "-t", "20", "-i", film, "-map", "0:v", "-map", "0:a:0", "-c", "copy", folge]);
+  for (let id = 1; id <= 6; id++) {
+    const staffel = Math.ceil(id / 2), nummer = id % 2 || 2, ziel = join(medien, `Testserie S0${staffel}E0${nummer}.mp4`);
+    copyFileSync(folge, ziel);
+    db.prepare("INSERT INTO episodes(id,show_id,season,episode,title,path,added_at) VALUES(?,1,?,?,?,?,1)").run(id, staffel, nummer, `Folge ${nummer} der Staffel ${staffel}`, ziel);
+  }
 }
 await import("../../server/src/index.js");

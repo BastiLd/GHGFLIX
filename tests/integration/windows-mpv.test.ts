@@ -25,7 +25,7 @@ async function until<T>(what: () => T | Promise<T>, text: string, ms = 15000): P
 const dir = mkdtempSync(join(tmpdir(), "ghgflix-mpv-"));
 let server: ChildProcess, player: ChildProcess, sockets: Socket[] = [], base = "", port = 0;
 const startServer = async () => {
-  server = spawn(process.execPath, ["tests/integration/windows-server.mjs"], { env: { ...process.env, DATA_DIR: dir, PORT: String(port) }, stdio: "ignore" });
+  server = spawn(process.execPath, ["tests/integration/film-server.mjs"], { env: { ...process.env, DATA_DIR: dir, PORT: String(port) }, stdio: "ignore" });
   await until(() => fetch(`${base}/api/ping`).then((r) => r.ok, () => false), "Server antwortet", 50000);
 };
 const stopServer = async () => { const gone = new Promise((r) => server.once("exit", r)); server.kill("SIGKILL"); await gone; };
