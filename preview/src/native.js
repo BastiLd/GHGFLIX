@@ -36,5 +36,6 @@ window.addEventListener("keyup", (event) => {
   if (keys[event.key]) { event.preventDefault(); event.stopPropagation(); remoteKey(event.key, 1); }
 }, true);
 window.addEventListener("message", (event) => {
-  if (event.origin === location.origin && event.data?.ghgRemote) remoteKey(event.data.ghgRemote);
+  const key = event.origin === location.origin && event.data?.ghgRemote;
+  if (key) for (const action of key === "Escape" ? [1] : [0, 1]) remoteKey(key, action);
 });

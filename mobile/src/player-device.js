@@ -1,9 +1,11 @@
 import { Platform } from "react-native";
+import { istTVProdukt } from "./produkt.js";
 // Loading is optional in web preview / old APKs. Availability is shown honestly.
 let brightness = null, volume = null, android = null;
 if (Platform.OS !== "web") {
   try { brightness = require("expo-brightness"); } catch (e) { console.warn("GHGFlix brightness module unavailable:", e?.message); }
-  try { volume = require("react-native-volume-manager").VolumeManager; } catch (e) { console.warn("GHGFlix system-volume module unavailable:", e?.message); }
+  // Fehlt in der TV-App mit Absicht, siehe react-native.config.js
+  if (!istTVProdukt) try { volume = require("react-native-volume-manager").VolumeManager; } catch (e) { console.warn("GHGFlix system-volume module unavailable:", e?.message); }
   if (Platform.OS === "android") {
     try { android = require("expo-modules-core").requireOptionalNativeModule("GHGFlixPlayerDevice"); } catch {}
   }
@@ -57,6 +59,9 @@ export const playerDevice = {
     try { const liste = await android?.getLocalAddressesAsync?.(); if (liste?.length) return liste; } catch (e) { console.warn("GHGFlix local addresses:", e?.message); }
     try { const ip = await require("expo-network").getIpAddressAsync(); return ip && ip !== "0.0.0.0" ? [ip] : []; } catch { return []; }
   },
+  /** Bildschirmtastatur für das Textfeld mit dem Fokus (APK ab 3.8.0). React Native öffnet
+   *  sie nach focus() nur, wenn zuletzt getippt wurde, also nie mit der Fernbedienung. */
+  async showKeyboard() { try { await android?.showKeyboardAsync?.(); } catch (e) { console.warn("GHGFlix keyboard:", e?.message); } },
   /* ── Vollbild und Querformat beim Abspielen (APK ab 3.8.0) ───────────── */
   windowAvailable: !!android?.setPlayerWindowAsync,
   async setPlayerWindow(active, landscape = false) { try { await android?.setPlayerWindowAsync?.(active, landscape); } catch (e) { console.warn("GHGFlix player window:", e?.message); } },

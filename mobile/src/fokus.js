@@ -22,6 +22,12 @@
  *      Androids eigene Fokus-Suche auf, eigenmächtig herumzuspringen und
  *      Listen zu verschieben — die App bestimmt die Auswahl allein.
  *
+ * Ganz abstellen lässt sich diese Suche nicht: React Native macht alles, was ein
+ * Vorleseprogramm erreicht, auch fokussierbar. Bei ↓ und → wandert der Android-Fokus also
+ * trotzdem vom Anker weg, auf einen Knopf oder sogar in ein Textfeld. Der Anker holt ihn
+ * sich deshalb sofort zurück. Nur ein Textfeld, das jemand mit OK (oder der Maus) geöffnet
+ * hat, darf ihn behalten (`feld`).
+ *
  * Punkt 2 war der eigentliche Fehler der Vorversion: Androids Fokus-Suche
  * arbeitet geometrisch und wird bei recycelten Listen-Kacheln unberechenbar.
  * Poster bekamen deshalb keine Markierung, obwohl Knöpfe funktionierten.
@@ -40,7 +46,7 @@
 import React, {
   createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
 } from "react";
-import { BackHandler, DeviceEventEmitter, Platform, Pressable, TextInput, View } from "react-native";
+import { AppState, BackHandler, DeviceEventEmitter, Platform, Pressable, TextInput, View } from "react-native";
 import { erzeugeFokusKern } from "./fokus-kern.js";
 import { erzeugeTastenSteuerung } from "./fernbedienung.js";
 
@@ -60,6 +66,7 @@ export function FokusProvider({ children, aktiv = true }) {
   const [overlay, setOverlay] = useState(null);
   const kernRef = useRef(null);
   const ankerRef = useRef(null);
+  const feld = useRef(null);               // das Textfeld, in dem gerade getippt wird
   const scrollRef = useRef(null);          // senkrechte Liste des Bildschirms
   const zeilenY = useRef(new Map());       // Zeile -> y-Position
   const sichtHoehe = useRef(0);
@@ -91,10 +98,13 @@ export function FokusProvider({ children, aktiv = true }) {
     if (!aktiv || Platform.OS !== "android") return;
     try { ankerRef.current?.focus?.(); } catch {}
   }, [aktiv]);
+  const ankerHalten = useCallback(() => { if (!feld.current) ankerHolen(); }, [ankerHolen]);
   useEffect(() => {
-    const t = setTimeout(ankerHolen, 350); // nach dem ersten Zeichnen
-    return () => clearTimeout(t);
-  }, [ankerHolen]);
+    let t = setTimeout(ankerHolen, 350); // nach dem ersten Zeichnen
+    // Zurück vom Startbildschirm: Android vergibt den Fokus neu, nicht unbedingt an den Anker.
+    const ab = AppState.addEventListener("change", (z) => { if (z === "active") { clearTimeout(t); t = setTimeout(ankerHalten, 350); } });
+    return () => { clearTimeout(t); ab.remove(); };
+  }, [ankerHolen, ankerHalten]);
 
   /* ── Tasten entgegennehmen ───────────────────────────────────────────── */
   useEffect(() => {
@@ -105,6 +115,7 @@ export function FokusProvider({ children, aktiv = true }) {
         bewegen: (r) => [...tastenVorher].some((fn) => fn(r) === true) || kern.bewegen(r),
         ausloesen: () => [...tastenVorher].some((fn) => fn("select") === true) || kern.ausloesen(),
         langDruecken: () => kern.langDruecken(),
+        imTextfeld: () => !!feld.current,
         weiter: (art) => tastenHoerer.forEach((fn) => { try { fn(art); } catch {} }),
       });
       ab = DeviceEventEmitter.addListener("onHWKeyEvent", taste);
@@ -116,7 +127,7 @@ export function FokusProvider({ children, aktiv = true }) {
   const tastenHoerer = useMemo(() => new Set(), []);
 
   const wert = useMemo(() => ({
-    kern, tastenHoerer, tastenVorher, ankerHolen, aktiv,
+    kern, tastenHoerer, tastenVorher, ankerHolen, aktiv, feld,
     setzeScrollRef: (r) => { if (scrollRef.current !== r) scrollY.current = 0; scrollRef.current = r; },
     merkeScrollY: (y) => { scrollY.current = y; },
     sichtbarMachen: (ref) => {
@@ -150,6 +161,7 @@ export function FokusProvider({ children, aktiv = true }) {
         style={{ position: "absolute", left: -2, top: -2, width: 1, height: 1, opacity: 0 }}
         showSoftInputOnFocus={false}
         caretHidden
+        onBlur={() => setTimeout(ankerHalten, 0)}
         blurOnSubmit={false}
         pointerEvents="none"
         accessible={false}

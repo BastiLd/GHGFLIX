@@ -13,6 +13,8 @@ import android.provider.Settings
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import com.facebook.react.common.assets.ReactFontManager
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
@@ -87,6 +89,14 @@ class GHGFlixPlayerDeviceModule : Module() {
         .filter { it is Inet4Address && it.isSiteLocalAddress }
         .mapNotNull { it.hostAddress }
     }
+
+    /** React Native opens the keyboard on focus() only in touch mode. With a remote control
+     * the text field showed a cursor and nothing else until OK was pressed a second time. */
+    AsyncFunction("showKeyboardAsync") {
+      (appContext.currentActivity?.currentFocus as? EditText)?.let { field ->
+        (field.context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(field, 0)
+      } ?: false
+    }.runOnQueue(Queues.MAIN)
 
     /** Full screen while playing; landscape on request, whatever the rotation lock says. */
     AsyncFunction("setPlayerWindowAsync") { active: Boolean, landscape: Boolean ->

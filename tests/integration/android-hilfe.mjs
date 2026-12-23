@@ -84,7 +84,7 @@ export async function bis(was, text, ms = 40000) { for (const ende = Date.now() 
 export const ok = (text) => console.log(`  ✓ ${text}`);
 /** Welche Ansicht hält den Android-Fokus? Tasten erreichen React Native nur, wenn sie in dessen Baum liegt. */
 export function fokusAnsicht() {
-  const zeilen = sh("dumpsys activity top").split("\n"), i = zeilen.findIndex((z) => /\{[0-9a-f]+ [VIG][F.]\S* \.F/.test(z));
+  const alles = sh("dumpsys activity top"), zeilen = alles.slice(alles.lastIndexOf("ACTIVITY com.bastild")).split("\n"), i = zeilen.findIndex((z) => /\{[0-9a-f]+ [VIG][F.]\S* \.F/.test(z));
   if (i < 0) return "keine";
   const tiefe = (z) => z.search(/\S/), kurz = (z) => z.trim().replace(/^.*?([A-Za-z0-9_$]+)\{(\S+) (\S+) (\S+) (\S+).*$/, "$1 $5");
   const pfad = [kurz(zeilen[i])]; let t = tiefe(zeilen[i]);

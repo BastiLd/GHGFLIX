@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { KONTO, adb, bild, bis, fokusAnsicht, keinAbsturz, knoten, nurEmulator, ok, protokoll, raeumeAuf, richteKontoEin, sh, sieht, stand, starteServer, suche, tastatur, warte } from "./android-hilfe.mjs";
 
 const APK = process.argv[2], PAKET = "com.bastild.ghgflix.tv";
+const START = `am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -n ${PAKET}/.MainActivity`;
 nurEmulator();
 const TASTE = { hoch: 19, runter: 20, links: 21, rechts: 22, ok: 23, zurueck: 4, fertig: 66 };
 const druecke = async (...tasten) => { for (const t of tasten) { sh(`input keyevent ${TASTE[t]}`); await warte(450); await melde(t); } };
@@ -13,33 +14,35 @@ async function melde(taste) {
   if (!process.env.DIAGNOSE) return;
   console.log(`    [${taste}] Auswahl „${auswahl()}" · Tastatur ${tastatur() ? "offen" : "zu"} · Fokus ${fokusAnsicht()}`);
 }
-const tippe = async (text) => { await druecke("ok"); sh(`input text '${text}'`); await druecke("fertig"); };
+/** Feld mit OK öffnen, tippen und auf einem der drei Wege schließen, die es am Fernseher gibt. */
+async function tippe(text, weg) {
+  await druecke("ok"); await bis(tastatur, "die Bildschirmtastatur öffnet sich beim ersten OK", 8000);
+  sh(`input text '${text}'`); await warte(600); bild(`tv-tastatur-${weg}`);
+  if (weg === "haken") sh("input tap 1275 1011"); else await druecke(weg);     // ✓ auf der Bildschirmtastatur
+  await bis(() => !tastatur(), `die Tastatur schließt sich (${weg})`, 8000); await warte(500); await melde(weg);
+}
 /** Was hat gerade die Markierung? Die App kennzeichnet es selbst (testID "tv-focus"). */
 const auswahl = (l = knoten()) => { const k = l.find((x) => x.kennung.endsWith("tv-focus")); if (!k) return ""; return k.name || l.filter((x) => x.text && Math.abs(x.y - k.y) < 60 && Math.abs(x.x - k.x) < 200).map((x) => x.text).join(" "); };
 const markiert = (muster, text) => bis(() => muster.test(auswahl()), `Auswahl auf ${text}, liegt auf „${auswahl()}“`, 20000);
 
 try {
   await starteServer(8484); await richteKontoEin();   // 8484: Nur dort sucht die App von selbst
-  sh("settings put secure show_ime_with_hard_keyboard 0"); sh("settings put secure immersive_mode_confirmations confirmed");
+  sh("settings put secure show_ime_with_hard_keyboard 1"); sh("settings put secure immersive_mode_confirmations confirmed");
   adb("logcat", "-c"); adb("install", "-r", APK);
-  sh(`am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -n ${PAKET}/.MainActivity`);
+  sh(START);
   await sieht("Server gefunden", 60000); bild("tv-gefunden"); ok("Die App findet den Server im Netz von selbst");
-  if (process.env.DIAGNOSE) {
-    // Drei Wege aus einem Textfeld: Tastatur mit „Zurück" schließen, ihre Fertig-Taste, Enter einer echten Tastatur
-    const gross = "scale=640:-1";
-    for (const [name, ime, weg] of [["zurueck", 1, async () => druecke("zurueck")], ["fertigtaste", 1, async () => { sh("input tap 1850 1010"); await warte(900); await melde("Tipp unten rechts"); }], ["enter", 0, async () => druecke("fertig")]]) {
-      console.log(`  -- ${name}`); sh(`settings put secure show_ime_with_hard_keyboard ${ime}`); await warte(500);
-      await melde("Beginn"); await druecke("hoch"); await druecke("ok"); await warte(1500); bild(`tv-${name}-1`, gross); sh("input text 'x'"); await warte(500); await melde("Text"); await weg(); await warte(800); bild(`tv-${name}-2`, gross);
-      await druecke("runter"); await druecke("rechts"); await druecke("rechts"); await druecke("links"); await druecke("links"); bild(`tv-${name}-3`, gross);
-    }
-    console.log(sh("dumpsys activity top").split("\n").filter((z) => /\{[0-9a-f]+ [VIG]F/.test(z)).map((z) => z.replace(/\s+$/, "").slice(0, 170)).slice(0, 40).join("\n"));
-    throw new Error("Ende der Diagnose");
-  }
-  await druecke("hoch"); await tippe("test"); await druecke("runter"); await markiert(/Verbinden/, "Verbinden"); await druecke("ok");
-  await sieht("Dein Account", 40000); await warte(1000); await tippe(KONTO.email); await druecke("runter"); await tippe(KONTO.password); await druecke("runter"); await markiert(/Anmelden/, "Anmelden"); bild("tv-anmelden"); await druecke("ok");
+  await druecke("hoch"); await tippe("test", "zurueck"); await druecke("runter"); await markiert(/Verbinden/, "Verbinden"); await druecke("ok");
+  await sieht("Dein Account", 40000); await warte(1000); await tippe(KONTO.email, "haken"); await druecke("runter"); await tippe(KONTO.password, "fertig"); await druecke("runter"); await markiert(/Anmelden/, "Anmelden"); bild("tv-anmelden"); await druecke("ok");
   await sieht(/^(Deine Profile|Neu hinzugefügt)$/, 40000); if (suche("Deine Profile")) { await warte(800); await druecke("ok"); }
   await sieht("Neu hinzugefügt", 40000); bild("tv-start"); ok("Anmeldung nur mit der Fernbedienung");
 
+  // Bei jedem Druck wandert die Auswahl weiter — auch nach dem Verlassen und Zurückkehren
+  for (const runde of ["", " nach der Rückkehr vom Startbildschirm"]) {
+    const orte = []; for (const t of ["rechts", "rechts", "links", "runter", "runter", "hoch", "hoch", "links", "runter", "hoch"]) { await druecke(t); orte.push(auswahl()); }
+    const wechsel = orte.filter((o, i) => i && o !== orte[i - 1]).length; assert.ok(wechsel >= 5, `Die Auswahl bleibt stehen: ${orte.join(" → ")}`); ok(`Fernbedienung bleibt ansprechbar${runde} (${wechsel} Wechsel)`);
+    if (!runde) { sh("input keyevent 3"); await warte(4000); sh(START); await sieht("Neu hinzugefügt", 40000); await warte(1500); }
+  }
+  sh(`am force-stop ${PAKET}`); sh(START); await sieht("Neu hinzugefügt", 60000); await warte(1500); ok("Nach dem Beenden weiter angemeldet");
   await markiert(/Testserie|Start/, "die erste Kachel"); if (/^Start/.test(auswahl())) await druecke("rechts"); await druecke("rechts"); await markiert(/Film/, "Film"); await druecke("ok");
   await markiert(/Abspielen/, "Abspielen"); bild("tv-detail"); await druecke("ok");
   await bis(async () => (await stand("movie", 1)).position > 8, "der Film läuft"); bild("tv-player"); ok("Film läuft");

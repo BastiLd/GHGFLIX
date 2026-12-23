@@ -10,6 +10,7 @@ import { ActivityIndicator, FlatList, Image, RefreshControl, ScrollView, Text, T
 import { isRecentlyAdded } from "../../shared/movies.js";
 import { useAuffrischen } from "./ebenen.js";
 import { FKnopf, FokusReihe, FokusOverlay, useFokusElement, useFokusSystem } from "./fokus.js";
+import { playerDevice } from "./player-device.js";
 import { C, D, M, akzent, gross, st } from "./stile.js";
 import { qrErzeugen } from "./qr.js";
 import { Icon } from "./Icons.js";
@@ -152,13 +153,20 @@ export function Knopf({ text, symbol, haupt, zeile, spalte, onPress, bereich, st
  * Ohne diesen Zwischenschritt würde der Fokus-Anker (siehe fokus.js) sofort
  * zurückspringen und Tippen wäre unmöglich.
  */
-export function FFeld({ zeile, spalte, bereich, wert, aufWert, platzhalter, style, onBlur, onSubmitEditing, ...rest }) {
-  const ref = useRef(null);
+export function FFeld({ zeile, spalte, bereich, wert, aufWert, platzhalter, style, onBlur, onFocus, onPressIn, onSubmitEditing, ...rest }) {
+  const ref = useRef(null), ich = useRef({}).current;
   const sys = useFokusSystem();
+  // Mit OK oder der Maus geöffnet — im Gegensatz zu Androids eigener Fokus-Suche (siehe fokus.js)
+  const oeffnen = () => { if (sys?.aktiv) sys.feld.current = ich; };
+  const offen = () => !!sys?.aktiv && sys.feld.current === ich;
+  const schliessen = () => { if (sys?.feld.current === ich) sys.feld.current = null; sys?.ankerHolen(); };
   const an = useFokusElement({
     zeile, spalte, bereich,
-    onPress: () => { try { ref.current?.focus(); } catch {} },
+    onPress: () => { oeffnen(); try { ref.current?.focus(); } catch {} },
   });
+  // Mit den Pfeilen weitergegangen oder die Seite gewechselt: Die Tasten gehören wieder der App.
+  useEffect(() => { if (!an && offen()) { ref.current?.blur(); schliessen(); } }, [an]);
+  useEffect(() => () => { if (offen()) schliessen(); }, [sys]);
   return (
     <TextInput
       ref={ref}
@@ -166,8 +174,14 @@ export function FFeld({ zeile, spalte, bereich, wert, aufWert, platzhalter, styl
       onChangeText={aufWert}
       placeholder={platzhalter}
       placeholderTextColor={C.muted}
-      onSubmitEditing={e => { onSubmitEditing?.(e); ref.current?.blur(); sys?.ankerHolen(); }}
-      onBlur={e => { onBlur?.(e); sys?.ankerHolen(); }}
+      onSubmitEditing={e => { onSubmitEditing?.(e); ref.current?.blur(); schliessen(); }}
+      onPressIn={e => { oeffnen(); onPressIn?.(e); }}
+      onFocus={e => {
+        if (sys?.aktiv && !offen()) { sys.ankerHolen(); return; }
+        if (offen()) void playerDevice.showKeyboard();
+        onFocus?.(e);
+      }}
+      onBlur={e => { onBlur?.(e); schliessen(); }}
       style={[st.feld, an && st.feldFokus, style]}
       {...rest}
     />

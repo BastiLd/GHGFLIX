@@ -34,6 +34,16 @@ test("Richtung reagiert sofort, Wiederholung wird begrenzt, Loslassen bewegt nic
   input({ eventType: "select", eventKeyAction: 1 }); assert.equal(clicks, 1); assert.equal(longs, 1);
 });
 
+test("OK oder Enter in einem offenen Textfeld gehört dem Feld, nicht der Auswahl", () => {
+  let clicks = 0, tippt = true;
+  const input = erzeugeTastenSteuerung({ bewegen: () => true, ausloesen: () => { clicks++; return true; }, langDruecken: () => false, weiter: () => {}, imTextfeld: () => tippt });
+  // Enter schließt das Feld beim Drücken; das Loslassen darf es nicht wieder öffnen.
+  input({ eventType: "select", eventKeyAction: 0 }); tippt = false; input({ eventType: "select", eventKeyAction: 1 }); assert.equal(clicks, 0);
+  // „Fertig" auf der Bildschirmtastatur: Nur das Loslassen kommt noch bei der App an.
+  input({ eventType: "select", eventKeyAction: 1 }); assert.equal(clicks, 0);
+  input({ eventType: "select", eventKeyAction: 0 }); input({ eventType: "select", eventKeyAction: 1 }); assert.equal(clicks, 1);
+});
+
 test("Geänderte Metadaten behalten Fokus und deaktivierte Elemente lösen nichts aus", () => {
   const k = erzeugeFokusKern(); let calls = 0;
   k.anmelden("a", { bereich: "inhalt", zeile: 0, spalte: 0, onPress: () => calls++ });
