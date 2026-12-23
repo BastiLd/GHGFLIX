@@ -89,7 +89,11 @@ try {
 
   await abschnitt("Ton: Halten für doppelte Geschwindigkeit", async () => {
     await spieleFilm(); const normal = await tonhoehe();
-    if (normal === null) { console.log("  – Ton nicht aufgenommen, nicht geprüft"); return; }
+    if (normal === null) {
+      console.log("  – Ton nicht aufgenommen, nicht geprüft");
+      try { console.log(execFileSync("bash", ["-c", 'ls -la "$EMULATOR_TON" *.wav 2>&1; grep -iE "audio|wav|sound" emulator.log | head -12']).toString()); } catch (e) { console.log(String(e.stdout ?? e)); }
+      console.log(sh("dumpsys media.audio_flinger").split("\n").filter((z) => /Output thread|Standby|Total writes|HAL format|Sample rate/.test(z)).slice(0, 10).join("\n")); return;
+    }
     assert.ok(Math.abs(normal - 440) <= 15, `Der Testton liegt bei 1× auf ${normal} statt 440 Hz`);
     const halten = async () => { const finger = spawn("adb", ["shell", "input swipe 800 620 800 620 6500"]); await warte(2500); const hz = await tonhoehe(3000); await new Promise((r) => finger.once("exit", r)); return hz; };
     const schalten = async () => { sh("input keyevent 3"); await warte(1500); await oeffne(); await tippe("Optionen"); await tippe(/^Geschwindigkeit/); await tippe("Tonhöhe beibehalten"); await zurueck(); await zurueck(); await tippe("Abspielen"); await warte(2500); };

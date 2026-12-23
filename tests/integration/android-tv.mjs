@@ -25,6 +25,7 @@ async function tippe(text, weg) {
   await druecke("ok"); await bis(tastatur, "die Bildschirmtastatur öffnet sich beim ersten OK", 8000);
   sh(`input text '${text}'`); await warte(600); bild(`tv-tastatur-${weg}`);
   if (weg === "haken") {   // ✓ unten rechts auf der Bildschirmtastatur; sie kennt nur das Steuerkreuz
+    // Nur in Passwortfeldern: Erneuert Googles Tastatur ihre Wortvorschläge, während man navigiert, stürzt sie ab
     for (let i = 0; i < 8 && leuchtet() < 0; i++) { sh("input keyevent 20"); await warte(400); }
     for (let i = 0; i < 8 && leuchtet() !== 6; i++) { sh("input keyevent 22"); await warte(400); }
     bild("tv-haken", "scale=640:-1"); sh("input keyevent 23");
@@ -42,7 +43,7 @@ try {
   sh(START);
   await sieht("Server gefunden", 60000); bild("tv-gefunden"); ok("Die App findet den Server im Netz von selbst");
   await druecke("hoch"); await tippe("test", "zurueck"); await druecke("runter"); await markiert(/Verbinden/, "Verbinden"); await druecke("ok");
-  await sieht("Dein Account", 40000); await warte(1000); await tippe(KONTO.email, "haken"); await druecke("runter"); await tippe(KONTO.password, "fertig"); await druecke("runter"); await markiert(/Anmelden/, "Anmelden"); bild("tv-anmelden"); await druecke("ok");
+  await sieht("Dein Account", 40000); await warte(1000); await tippe(KONTO.email, "fertig"); await druecke("runter"); await tippe(KONTO.password, "haken"); await druecke("runter"); await markiert(/Anmelden/, "Anmelden"); bild("tv-anmelden"); await druecke("ok");
   await sieht(/^(Deine Profile|Neu hinzugefügt)$/, 40000); if (suche("Deine Profile")) { await warte(800); await druecke("ok"); }
   await sieht("Neu hinzugefügt", 40000); bild("tv-start"); ok("Anmeldung nur mit der Fernbedienung");
 
