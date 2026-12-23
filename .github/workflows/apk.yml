@@ -97,6 +97,7 @@ jobs:
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
           (yes || true) | sdkmanager --install emulator platform-tools "${{ matrix.abbild }}" > /dev/null
           echo no | avdmanager create avd -n geraet -k "${{ matrix.abbild }}" -d ${{ matrix.geraet }} --force
+          adb start-server   # legt den Schlüssel an, den der Emulator beim Start übernimmt
           # -HardwareDecoder: der normale Android-Decoder statt des Emulator-eigenen
           nohup emulator -avd geraet -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none -feature -HardwareDecoder -memory 3072 -cores 3 > emulator.log 2>&1 &
           timeout 120 adb wait-for-device || { tail -n 40 emulator.log; exit 1; }
