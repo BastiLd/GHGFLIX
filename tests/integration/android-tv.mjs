@@ -64,7 +64,7 @@ try {
   await bis(() => { try { return /scale=[^ ]*640/.test(execFileSync("pgrep", ["-af", "ffmpeg"]).toString()); } catch { return false; } }, "der Server rechnet auf 360p um"); await warte(2500); await markiert(/^Qualität: 360p/, "wieder dem Qualitätsknopf"); bild("tv-360p-pause");
   for (let i = 0; i < 6 && !/Abspielen/.test(auswahl()); i++) await druecke("links"); await markiert(/Abspielen/, "Abspielen"); await druecke("ok");   // war angehalten, bleibt angehalten
   await bis(async () => (await stand("movie", 1)).position > vorWechsel + 8, "der Film läuft in 360p weiter"); assert.ok((await stand("movie", 1)).position < vorWechsel + 60, "Der Film ist gesprungen"); bild("tv-360p"); ok("Qualität nur mit der Fernbedienung umgestellt, der Film läuft an derselben Stelle weiter");
-  await druecke("zurueck"); await sieht(/Angesehen bis/); await druecke("zurueck"); await sieht("Weiterschauen"); ok("Zurück führt Schritt für Schritt zur Startseite");
+  await druecke("zurueck"); await sieht(/Angesehen bis/); await druecke("zurueck"); await sieht("Neu hinzugefügt"); await markiert(/^Film/, "der Kachel, von der man kam"); ok("Zurück führt Schritt für Schritt zur Startseite, auf dieselbe Kachel");
   // Erste Einrichtung ohne Tippen: Der Fernseher zeigt einen Code, das Handy gibt das Passwort ein
   sh(`pm clear ${PAKET}`); sh(START); await sieht("Server gefunden", 60000); await warte(800);
   for (let i = 0; i < 4 && !/Mit Handy/.test(auswahl()); i++) await druecke(/Verbinden/.test(auswahl()) ? "rechts" : "runter");
