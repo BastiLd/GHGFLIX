@@ -1,4 +1,22 @@
-# Player: Touch und Untertitel
+# Player: Qualität, Touch und Untertitel
+
+## Qualität
+
+Der Knopf **Qualität** (Stapel-Symbol) zeigt alle Stufen, die für die laufende Datei etwas sparen, mit Datenmenge pro Stunde. Ein Wechsel spielt an derselben Stelle weiter und gilt auch für die nächsten Titel.
+
+- **Automatisch** misst die Verbindung vor dem Start, schaltet beim Stocken herunter und nach einer ruhigen Zeit wieder hoch.
+- **Original** spielt die Datei unverändert. Kann das Gerät sie nicht, wandelt der Server um.
+- 1080p, 720p, 480p, 360p und 240p rechnet der Server live um. 240p braucht rund 200 MB pro Stunde.
+- Windows bietet die Stufen an, wenn die App mit einem Server verbunden ist. Dateien der eigenen Bibliothek spielt sie immer im Original.
+- Handy: WLAN und mobile Daten werden getrennt gemerkt (auch unter **Einstellungen → Wiedergabe**).
+
+## Von Folge zu Folge
+
+Jede Folge läuft bis zum echten Ende. 15 Sekunden vorher erscheint die Karte **Nächste Folge** mit **Jetzt** und **Abbrechen**. **Abspann überspringen** in den Einstellungen startet früher. **Intro überspringen** erscheint bei bekanntem Intro und springt genau an dessen Ende; auf Wunsch automatisch.
+
+Tonspur, Untertitel, Tempo und Bildanpassung gelten auch für die nächsten Folgen derselben Serie. **Für alle Titel merken** macht Sprache und Untertitel zum Standard.
+
+## Gesten
 
 Die Handy-Apps sowie Browser/PWA und Windows auf Touchscreens bieten dieselben Grundgesten. Maus, Tastatur und TV-Fernbedienung behalten ihre Bedienung.
 
@@ -6,7 +24,7 @@ Die Handy-Apps sowie Browser/PWA und Windows auf Touchscreens bieten dieselben G
 | --- | --- |
 | Einmal tippen | Bedienung ein- oder ausblenden |
 | Links/rechts doppeltippen | Zurück/vor, standardmäßig 10 Sekunden; weitere schnelle Tipps addieren Sprünge |
-| Gedrückt halten | Vorübergehend 2×; Loslassen, Abbruch oder App-Wechsel stellt das normale Tempo wieder her |
+| Gedrückt halten | Vorübergehend 2× bei normaler Tonhöhe; Loslassen, Abbruch oder App-Wechsel stellt das normale Tempo wieder her |
 | Links senkrecht wischen | Helligkeit |
 | Rechts senkrecht wischen | Lautstärke |
 
@@ -20,11 +38,11 @@ Vorherige und nächste Folge funktionieren über Staffelgrenzen. Bei Browser/Win
 
 Unter **Sprache & Untertitel → Darstellung** und in den Einstellungen stehen dieselben eigenen GHGFlix-Werte zur Verfügung:
 
-- Schriftgröße 50–300 %, freie Schrift-/Hintergrund-/Randfarbe als `#RRGGBB` und getrennte Deckkräfte.
-- Sans Serif, Serif oder Monospace, Fettschrift, Kontur/Schatten/ohne Rand und Randstärke.
+- Schriftgröße 50–300 %, freie Schrift-/Hintergrund-/Randfarbe über Farbfläche, Farbton-Regler, Schnellwahl oder Farbcode, getrennte Deckkräfte. Am Fernseher stellen ← und → Farbton, Sättigung und Helligkeit ein.
+- Sans Serif, Serif, Monospace oder eine **Schrift von diesem Gerät**, Fettschrift, Kontur/Schatten/ohne Rand und Randstärke. Browser verraten installierte Schriften nur mit Erlaubnis (Chrome, Edge); sonst prüft die Seite eine Liste verbreiteter Schriften.
 - Abstand zum unteren Rand und Zeitversatz von −30 bis +30 Sekunden.
 - Live-Vorschau, unmittelbare Übernahme, dauerhafte Speicherung auf diesem Gerät und Zurücksetzen.
 
 Die Geräteeinstellungen für Untertitel werden entsprechend der gewählten Anforderung nicht übernommen. Bestehende GHGFlix-Werte werden beim ersten Laden übernommen. Bilduntertitel lassen sich nicht umfärben; mpv wendet den eigenen Stil auf Textuntertitel einschließlich ASS an, wodurch eine vorgegebene ASS-Gestaltung verändert werden kann.
 
-Für Helligkeit und optionale Systemlautstärke sind neue native Builds nötig. Die getrennten Laufzeiten heißen jetzt `mobile-4` und `tv-4`, Android verwendet Versionscode 23. Alte APKs erhalten diese nativen Module nicht durch ein JavaScript-OTA-Update. Lokale Test-APKs sind mit dem lokalen Testschlüssel signiert; eine bestehende Installation darf nur mit passender Signatur aktualisiert werden. Nicht zur Umgehung eines Signaturfehlers deinstallieren.
+Helligkeit, Systemlautstärke, Geräteschriften, Vollbild und die Pause beim Abziehen der Kopfhörer brauchen eine passende APK (Laufzeit `mobile-5` bzw. `tv-5`, ab Versionscode 25). Ein JavaScript-OTA-Update genügt dafür nicht. Lokale Test-APKs sind mit dem lokalen Testschlüssel signiert; eine bestehende Installation darf nur mit passender Signatur aktualisiert werden. Nicht zur Umgehung eines Signaturfehlers deinstallieren.

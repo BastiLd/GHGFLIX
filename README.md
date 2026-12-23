@@ -15,6 +15,7 @@ alles butterweich über den eingebauten mpv-Player ab.
 - **Intro überspringen**: per Kapitel, Audio-Erkennung, oder einfach selbst markieren (Rechtsklick im Player)
 - **Schlau beim Erkennen**: TMDb-Auto-Zuordnung (nur Buchstaben, Release-Müll stört nicht), dauerhafte manuelle Zuordnungen, fortlaufende Folgen-Zuordnung („diese Datei ist S01E01, der Rest folgt automatisch")
 - **Nichts geht verloren**: Gesehen-Stand & Favoriten überleben sogar „Bibliothek neu aufbauen" (Verknüpfung über Dateipfad *und* TMDb), wöchentliches Auto-Backup, Export/Import als JSON
+- **Qualität nach Verbindung** (alle Apps, sobald der Film vom Server kommt): von Original bis 240p, von Hand oder automatisch — [Player-Anleitung](docs/PLAYER_TOUCH_UND_UNTERTITEL.md)
 - **Alles einstellbar**: ~60 Einstellungen — Kartengröße, Animationen, Startseiten-Reihen, Scroll-Verhalten, Kindersicherung (FSK), Akzentfarbe, Maskottchen u.v.m.
 - **Vorschau auf der Zeitleiste**: Bilderstreifen wie bei Plex — beim Überfahren erscheint das Bild sofort, in einstellbarer Größe und im echten Seitenverhältnis des Videos
 - **Erkennung wie Plex/Jellyfin**: eigene `poster.jpg`/`fanart.jpg`/`.nfo` werden erkannt, fehlende Folgenbilder schneidet ffmpeg selbst aus dem Video
@@ -49,12 +50,15 @@ Voraussetzung ist der **GHGFlix-Server** (Docker/ZimaOS, siehe
 Quelle für Fortschritt, Profile und „Meine Liste“ auf allen Geräten
 (Architektur: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)).
 
-- **Handy:** native Expo-App unter [`mobile/`](mobile/README.md) — oder einfach
-  `http://<server-ip>:8484` im Handy-Browser öffnen und „Zum Startbildschirm
-  hinzufügen“ (PWA).
-- **Fernseher:** TV-Browser öffnen → `http://<server-ip>:8484/?tv=1` — der
-  TV-Modus (Fokus-Rahmen, Pfeiltasten-Navigation) startet automatisch.
-  Alternativ APK-Sideload für Android TV / Fire TV: [`tv/README.md`](tv/README.md).
+- **Android-Handy:** `http://<server-ip>:8484/app` öffnen → **App herunterladen**
+  (Quellcode: [`mobile/`](mobile/README.md)).
+- **iPhone oder ohne Installation:** `http://<server-ip>:8484` im Browser öffnen und
+  „Zum Startbildschirm hinzufügen“ (PWA).
+- **Fernseher (Google TV, Android TV, Fire TV):** in der App „Downloader“
+  `http://<server-ip>:8484/apk/tv` öffnen — [`tv/README.md`](tv/README.md). Ohne
+  Installation: `http://<server-ip>:8484/?tv=1` im TV-Browser.
+- Alternativ beide Apps über [F-Droid](docs/FDROID.md). Neues in dieser Fassung:
+  [`docs/RELEASE_3.8.0.md`](docs/RELEASE_3.8.0.md).
 
 Umsetzungsstand des großen Ausbau-Plans: [`PLAN_STATUS.md`](PLAN_STATUS.md).
 

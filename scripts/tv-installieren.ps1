@@ -39,6 +39,9 @@ param(
   [string]$Server = "http://192.168.68.10:8484"
 )
 
+# Die TV-App ist ein eigenes Paket und kann neben der Handy-App bestehen.
+$Paket = "com.bastild.ghgflix.tv"
+
 $ErrorActionPreference = "Stop"
 function Schritt($t) { Write-Host ""; Write-Host "===> $t" -ForegroundColor Red }
 function Info($t)    { Write-Host "     $t" }
@@ -126,9 +129,9 @@ if (-not $Datei) {
 }
 if (-not $Datei -or -not (Test-Path $Datei)) {
   Warn "Keine .apk gefunden - hole sie vom Server."
-  $Datei = Join-Path $env:TEMP "GHGFlix-vom-server.apk"
+  $Datei = Join-Path $env:TEMP "GHGFlix-TV-vom-server.apk"
   try {
-    Invoke-WebRequest -Uri "$($Server.TrimEnd('/'))/apk" -OutFile $Datei -UseBasicParsing -TimeoutSec 900
+    Invoke-WebRequest -Uri "$($Server.TrimEnd('/'))/apk/tv" -OutFile $Datei -UseBasicParsing -TimeoutSec 900
   } catch {
     throw "Konnte die Datei weder lokal finden noch vom Server holen ($($_.Exception.Message))."
   }
@@ -185,6 +188,34 @@ if (-not $istZip -or -not $hatEnde) {
   exit 1
 }
 Gut "Datei ist vollstaendig (ZIP-Anfang und -Ende vorhanden)"
+
+# Handy- oder TV-Fassung? Beide heissen nach dem Herunterladen gern gleich. Die
+# Handy-App laesst sich auf dem Fernseher zwar installieren, taucht dort aber in
+# keinem Menue auf. Der Paketname steht im Klartext in der AndroidManifest.xml.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$archiv = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $Datei).Path)
+try {
+  $eintrag = $archiv.GetEntry("AndroidManifest.xml")
+  $namen = ""
+  if ($eintrag) {
+    $strom = $eintrag.Open(); $speicher = New-Object System.IO.MemoryStream
+    $strom.CopyTo($speicher); $strom.Close()
+    $inhalt = $speicher.ToArray()
+    $namen = [System.Text.Encoding]::Unicode.GetString($inhalt) + [System.Text.Encoding]::Unicode.GetString($inhalt, 1, $inhalt.Length - 1) + [System.Text.Encoding]::ASCII.GetString($inhalt)
+  }
+} finally { $archiv.Dispose() }
+if ($namen.Contains("com.bastild.ghgflix") -and -not $namen.Contains($Paket)) {
+  Write-Host ""
+  Write-Host "Das ist die HANDY-App, nicht die fuer den Fernseher." -ForegroundColor Red
+  Write-Host "Die TV-Fassung baust du so:"
+  Write-Host ""
+  Write-Host "  cd $PSScriptRoot\..\mobile" -ForegroundColor Green
+  Write-Host "  npx eas-cli build --platform android --profile tv" -ForegroundColor Green
+  Write-Host ""
+  Write-Host "Danach dieses Skript mit -Datei `"C:\pfad\zur\tv.apk`" starten."
+  exit 1
+}
+
 $hash = (Get-FileHash -Path $Datei -Algorithm SHA256).Hash.ToLower()
 Info "SHA-256: $($hash.Substring(0,32))..."
 
@@ -269,7 +300,7 @@ if ($text -match "Success") {
   Write-Host "unterschrieben. Android laesst das Ueberschreiben dann nicht zu."
   Write-Host "Loesung - alte Fassung entfernen und neu installieren:"
   Write-Host ""
-  Write-Host "  `"$AdbExe`" -s $TvIp`:5555 uninstall com.bastild.ghgflix" -ForegroundColor Green
+  Write-Host "  `"$AdbExe`" -s $TvIp`:5555 uninstall $Paket" -ForegroundColor Green
   Write-Host ""
   Write-Host "Danach dieses Skript noch einmal starten."
   Write-Host "Deine Bibliothek und Fortschritte liegen auf dem Server - es geht nichts verloren."
@@ -345,13 +376,13 @@ if ($text -match "Success") {
 # Genau daher kam der Widerspruch im alten Bericht ("ist nicht installiert"
 # gegen "dumpsys zeigt 2.0.0"). Deshalb wird das hier geprueft und behoben.
 # ---------------------------------------------------------------------------
-$pfad = Invoke-Adb -s "$TvIp`:5555" shell pm path --user 0 com.bastild.ghgflix
+$pfad = Invoke-Adb -s "$TvIp`:5555" shell pm path --user 0 $Paket
 if ($pfad -notmatch "package:") {
   Warn "Die App ist noch nicht fuer den aktiven Benutzer (0) freigegeben."
   Write-Host "     Das passiert, wenn der Fernseher mehrere Benutzerprofile hat."
   Write-Host "     Ich schalte sie frei ..."
-  Invoke-Adb -s "$TvIp`:5555" shell cmd package install-existing --user 0 com.bastild.ghgflix | Out-Null
-  $pfad = Invoke-Adb -s "$TvIp`:5555" shell pm path --user 0 com.bastild.ghgflix
+  Invoke-Adb -s "$TvIp`:5555" shell cmd package install-existing --user 0 $Paket | Out-Null
+  $pfad = Invoke-Adb -s "$TvIp`:5555" shell pm path --user 0 $Paket
   if ($pfad -match "package:") {
     Gut "Fuer Benutzer 0 freigegeben"
   } else {
@@ -366,21 +397,21 @@ if ($pfad -notmatch "package:") {
   }
 }
 
-$dump = Invoke-Adb -s "$TvIp`:5555" shell dumpsys package com.bastild.ghgflix
+$dump = Invoke-Adb -s "$TvIp`:5555" shell dumpsys package $Paket
 $vName = ([regex]::Match($dump, "versionName=([^\s]+)")).Groups[1].Value
 $vCode = ([regex]::Match($dump, "versionCode=(\d+)")).Groups[1].Value
 if ($vName) {
   Write-Host ""
   Gut "Auf dem Fernseher laeuft jetzt: Version $vName (versionCode $vCode)"
   try {
-    $srv = Invoke-RestMethod -Uri "$($Server.TrimEnd('/'))/api/apk/status" -TimeoutSec 10
+    $srv = Invoke-RestMethod -Uri "$($Server.TrimEnd('/'))/api/apk/status?tv=1" -TimeoutSec 10
     if ($srv.version -and $srv.version -ne $vName) {
       Write-Host ""
       Warn "Hinweis: Der Server fuehrt diese Datei als Version $($srv.version),"
       Warn "in der APK steht aber $vName. Die Angabe auf dem Server kommt aus"
       Warn "app.json und kann daneben liegen - es gilt, was hier steht."
     }
-  } catch { /* Server nicht erreichbar - nicht schlimm */ }
+  } catch { } # Server nicht erreichbar - nicht schlimm
 }
 
 Schritt "5/5  App auf dem Fernseher starten"
@@ -393,8 +424,8 @@ Schritt "5/5  App auf dem Fernseher starten"
 # Genau das ist passiert: einmal ging Netflix auf, beim naechsten Mal Spotify.
 #
 # Richtig ist, die Start-Aktivitaet zu erfragen und GENAU die zu starten.
-$ziel = Invoke-Adb -s "$TvIp`:5555" shell cmd package resolve-activity --brief com.bastild.ghgflix
-$aktivitaet = ($ziel -split "`n" | Where-Object { $_ -match "^com\.bastild\.ghgflix/" } | Select-Object -Last 1)
+$ziel = Invoke-Adb -s "$TvIp`:5555" shell cmd package resolve-activity --brief $Paket
+$aktivitaet = ($ziel -split "`n" | Where-Object { $_ -match ("^" + [regex]::Escape($Paket) + "/") } | Select-Object -Last 1)
 
 if ($aktivitaet) {
   $start = Invoke-Adb -s "$TvIp`:5555" shell am start -n $aktivitaet.Trim()
@@ -411,6 +442,7 @@ if ($aktivitaet) {
 Write-Host ""
 Write-Host "Ab jetzt brauchst du das nur noch selten:" -ForegroundColor Yellow
 Write-Host "Reine Anzeige-Aenderungen kommen ueber die Luft (OTA) in die App -"
-Write-Host "dafuer genuegt am PC:  npx eas-cli update --branch preview"
+Write-Host "dafuer genuegt am PC im Ordner mobile:"
+Write-Host '  $env:EXPO_PUBLIC_APP_VARIANT = "tv"; npx eas-cli update --branch tv-preview'
 Write-Host ""
 $null = Invoke-Adb disconnect "$TvIp`:5555"

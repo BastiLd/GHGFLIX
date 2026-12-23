@@ -56,8 +56,8 @@ Tailscale bleibt privat: Die erzeugte Adresse funktioniert für berechtigte Ger�
 ### Server / Website auf ZimaOS
 
 1. Bestehende GHGFlix-Datenablage sichern. Container-Konfiguration, Bibliotheks-/Daten-Volumes und vorhandene Passwörter/Schlüssel beibehalten; keinen leeren neuen Datenordner zuweisen.
-2. In den Einstellungen der vorhandenen GHGFlix-App das Image auf `ghcr.io/bastild/ghgflix-server:3.6.3` stellen und das neue Image laden/den Container damit neu erstellen lassen. Das genaue ZimaOS-Menü hängt von der installierten Version ab. Ein bloßer Neustart des alten Containers lädt kein neues Image.
-3. `http://192.168.68.10:8484/api/ping` aufrufen: Version **3.6.3** und `accounts: true` müssen sichtbar sein. Erst dann ist der Server tatsächlich aktualisiert. Diese Version behebt auch den Rücksprung während der Besitzer-Einrichtung.
+2. In den Einstellungen der vorhandenen GHGFlix-App das Image auf `ghcr.io/bastild/ghgflix-server:latest` stellen und das neue Image laden/den Container damit neu erstellen lassen. Das genaue ZimaOS-Menü hängt von der installierten Version ab. Ein bloßer Neustart des alten Containers lädt kein neues Image.
+3. `http://192.168.68.10:8484/api/ping` aufrufen: Dort müssen die Versionsnummer der [neuesten Veröffentlichung](https://github.com/BastiLd/GHGFLIX/releases/latest) und `accounts: true` stehen. Erst dann ist der Server tatsächlich aktualisiert.
 4. Website neu laden, Server-Passwort eingeben und den Besitzer-Account mit dem Einrichtungsschlüssel anlegen. Danach WebHafen-Weiterleitung testen.
 
 Die Veröffentlichung eines Images auf GitHub installiert es nicht automatisch auf dem NAS. In dieser Änderung wird der laufende Nutzer-Server nicht verändert.
@@ -72,9 +72,9 @@ Die automatische Installation benötigt eine veröffentlichte GitHub-Version mit
 
 ### Android-Handy und Android TV
 
-`GHGFlix-Mobile-3.6.1.apk` für die Handy-App bzw. `GHGFlix-TV-3.6.1.apk` für die TV-App öffnen und **Aktualisieren** bestätigen. Nicht deinstallieren; nicht zwischen Handy- und TV-Paket wechseln. Updates benötigen dieselbe Paketkennung/Signatur und einen höheren Versionscode. Die offiziellen 3.6.1-Pakete verwenden Code 22; 3.6.0 verwendete 21. Bei einer alten selbstgebauten APK mit anderer Signatur zuerst die Daten sichern und den Installationsweg klären.
+Ab 3.8.0 meldet die App eine neue Fassung selbst (Start, Einstellungen → App aktualisieren) und installiert sie auf Wunsch. Von Hand: am Handy `http://<server>:8484/apk`, am Fernseher in „Downloader“ `http://<server>:8484/apk/tv` öffnen und **Aktualisieren** bestätigen, oder [F-Droid](FDROID.md) benutzen. Nicht deinstallieren; nicht zwischen Handy- und TV-Paket wechseln. Updates benötigen dieselbe Paketkennung/Signatur und einen höheren Versionscode. Bei einer alten selbstgebauten APK mit anderer Signatur zuerst die Daten sichern und den Installationsweg klären.
 
-Die Apps enthalten Expo Updates: veröffentlichte, zur installierten nativen Version passende Oberflächenkorrekturen können beim Start heruntergeladen und bei einem weiteren Neustart verwendet werden. Das gilt nur, wenn tatsächlich ein passendes Update im Gerätekanal veröffentlicht wurde; neue native Funktionen benötigen weiterhin eine APK. Der alte Server-APK-Button liefert ausschließlich die Handy-App und wird für die TV-App nicht verwendet. Die neuen Einstellungen verlinken zusätzlich die aktuellen Downloads.
+Die Apps enthalten Expo Updates: veröffentlichte, zur installierten nativen Version passende Oberflächenkorrekturen können beim Start heruntergeladen und bei einem weiteren Neustart verwendet werden. Das gilt nur, wenn tatsächlich ein passendes Update im Gerätekanal veröffentlicht wurde; neue native Funktionen benötigen weiterhin eine APK. Server vor 3.8.0 liefern unter `/apk` ausschließlich die Handy-App; die TV-App nimmt sie von dort nicht an.
 
 Grundlagen: [Android: Bedingungen für App-Updates](https://developer.android.com/google/play/app-updates), [Expo: Update-Download und Start](https://docs.expo.dev/eas-update/download-updates/).
 

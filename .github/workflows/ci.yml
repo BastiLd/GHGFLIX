@@ -60,6 +60,65 @@ jobs:
       - name: mobile/app.json valide
         run: node -e "JSON.parse(require('fs').readFileSync('mobile/app.json','utf8'))"
 
+  # Alle Serverprüfungen, auch die mit echten Umwandlungen: Qualitätsstufen, Schnitt,
+  # Tonspuren, Untertitel, App-Verteilung. Dafür braucht es ffmpeg.
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npm ci
+      - run: npm ci --prefix server
+      - run: npm run build:web
+      - name: Serverprüfungen
+        env:
+          GHGFLIX_WEB_DIR: ${{ github.workspace }}/server/webapp
+        run: npm test --prefix server
+
+  # Handy- und TV-App im Browser wirklich bedient: Qualität, Halten für 2×, Farbwähler,
+  # Staffelwahl, Fernbedienung. Der Quelltext ist derselbe wie in der APK.
+  apps:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npm ci
+      - run: npm ci --prefix mobile
+      - run: npm ci --prefix preview
+      - name: Handy und TV bedienen
+        run: npm test --prefix preview
+
+  # Weboberfläche am Handy, am PC und in TV-Größe; dazu die Wiedergabe der Windows-App
+  # mit echtem mpv, echtem Server und mitten im Film gekappter Verbindung.
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg mpv
+      - run: npm ci
+      - run: npm ci --prefix server
+      - name: Windows-Wiedergabe am Server
+        run: npm run test:mpv
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build:web
+      - name: Player und Kanäle
+        run: npx playwright test --reporter=line
+      - name: Konten und Update-Hinweis
+        env:
+          GHGFLIX_WEB_DIR: ${{ github.workspace }}/server/webapp
+        run: |
+          npx playwright test -c playwright.accounts.config.ts --reporter=line
+          npx playwright test -c playwright.updates.config.ts --reporter=line
+
   # Die Rust-Tests des Desktop-Parsers laufen getrennt — sie sind die Referenz,
   # gegen die der Server-Parser portiert wurde.
   rust:

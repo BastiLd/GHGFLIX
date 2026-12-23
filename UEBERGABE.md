@@ -7,18 +7,20 @@ nötig ist, um ohne Rückfragen weiterzuarbeiten.
 
 ## Prompt zum Kopieren
 
-Arbeite an GHGFlix weiter. Lies zuerst `PLAN_STATUS.md` im Projekt — dort
-stehen alle Messergebnisse. **Wichtig: Nicht neu untersuchen, was dort schon
-gemessen wurde.**
+Arbeite an GHGFlix weiter. Lies zuerst `docs/RELEASE_3.8.0.md` (aktueller Stand),
+`BEKANNTE_FEHLER.md` (Offenes) und bei Bedarf `PLAN_STATUS.md` — dort stehen ältere
+Messergebnisse. **Wichtig: Nicht neu untersuchen, was dort schon gemessen wurde.**
 
-**Repos (beide lokal, beide gepusht):**
-- `C:\Users\basti\Documents\GHGFlix` — Branch `feature/zimaos-docker-server`
-  (NICHT `main`, das steht auf v0.9.6 und ist ~36 Commits zurück)
-- `C:\Users\basti\Documents\vetnow-app` — Branch `main` (VetNow Studio, Docker)
+**Repo:** `C:\Users\basti\Documents\GHGFlix`, Branch `main` (GitHub: BastiLd/GHGFLIX).
+Dazu `C:\Users\basti\Documents\vetnow-app` — Branch `main` (VetNow Studio, Docker).
 
-**Stand:** Desktop-App 1.3.0 · Server 2.6.0 · Handy/TV-App 3.3.0
-(versionCode 15, gebaut und am Fernseher installiert — nachgeprüft per
-`dumpsys`). OTA-Kanal `preview` ist eingerichtet.
+**Stand:** 3.8.0 auf allen Geräten (Windows, Web, Server, Handy, TV), Android
+versionCode 25, Laufzeiten `mobile-5` / `tv-5`.
+
+**Aufbau:** `src/` Web und Windows (React, Tauri in `src-tauri/`), `mobile/` Handy und TV
+(Expo, Unterschied über `EXPO_PUBLIC_APP_VARIANT`), `server/` Node + ffmpeg.
+**Regeln, die für alle Apps gleich sein müssen, liegen in `shared/`:** Qualität, Staffelwahl,
+Spurwahl, Farben, Design, Untertitelwerte, Film-Fassungen. Dort ändern, nicht je App.
 
 **Geräte im Netz:**
 - GHGFlix-Server: `http://192.168.68.10:8484` (ZimaOS/Docker, Passwort gesetzt)
@@ -33,51 +35,31 @@ gemessen wurde.**
 - **Keine Subagenten** — der Nutzer ist auf dem Pro-Plan und will das nicht.
 - Erst messen, dann behaupten. In diesem Projekt sind schon mehrere Dinge als
   „fertig" gemeldet worden, die nie funktioniert haben.
-- Tests: `cd server && npm test` · `cd mobile && npm test` ·
-  `cd src-tauri && cargo test --lib` · `npx tsc --noEmit`
+- Tests: `npm test` · `npm test --prefix server` (braucht ffmpeg) ·
+  `npm test --prefix mobile` · `npx vitest run --config mobile/vitest.config.mjs` ·
+  `cd preview && npx playwright test` (Handy- und TV-Oberfläche im Browser) ·
+  `npx playwright test` (Web-Player) · `npm run test:integration` (Web-Player mit
+  echtem Server) · `npm run test:mpv` (Windows-Wiedergabe mit echtem mpv und Server;
+  mpv im Pfad oder `MPV_PATH`) · `cd src-tauri && cargo test --lib` · `npx tsc --noEmit`
 - Der Nutzer will PowerShell-Befehle zum Kopieren, jeweils mit `cd` davor,
   und einen Hinweis, ob Adminrechte nötig sind (bisher nie).
 
-**Was ZULETZT fertig wurde (Phase 11, siehe PLAN_STATUS):** die fünf offenen
-Punkte 1–5 — Auswahl-Fenster für Ordner mit Ignorierliste, HLS für iPhone/iPad
-(das schwarze Bild kam vom fragmentierten MP4), Filme-/Specials-Reiter in der
-Serienansicht, Trailer mit Staffel- und Sprachauswahl samt Behebung von
-YouTube-Fehler 153 (`Referrer-Policy: no-referrer`), und die Kanäle-Seite mit
-YouTube-Abos, Benachrichtigung und Leaks/Blog-Bereich.
+**Veröffentlichen:** Merge nach `main` baut Server-Image und Website. Ein GitHub-Release
+`vX.Y.Z` mit `GHGFlix-Mobile-X.Y.Z.apk` und `GHGFlix-TV-X.Y.Z.apk` löst Windows-Updater und
+F-Droid aus; die Apps finden ihre neue Fassung dort selbst. APKs baut EAS mit dem
+hinterlegten Schlüssel:
 
-**Zuletzt fertig (Phase 12, siehe PLAN_STATUS):** Erkennung nachgeschärft
-(nichtssagende Ordnernamen, zusammengezogene Folgennummern, Titel-Abgleich für
-`120 - Titel`-Dateien — 68 von 162 Miraculous-Folgen standen falsch und sind
-korrigiert) sowie die Kanäle-Seite mit Gruppen, Shorts-Trennung, Suche,
-Merkliste, Gesehen-Markierung und Kanal-Einzelansicht.
-
-**WICHTIG für die Handy-/TV-App:** Alle Änderungen aus Phase 12 sind
-**Desktop und Web** — auf ausdrücklichen Wunsch des Nutzers. Handy und TV
-wurden bewusst nicht angefasst.
+```
+cd C:\Users\basti\Documents\GHGFlix\mobile
+npx eas-cli build --platform android --profile preview
+npx eas-cli build --platform android --profile tv
+```
 
 **Was NOCH ZU TUN ist:**
 
-1. **APK bauen und aufspielen** — der einzige verbliebene Punkt aus der alten
-   Liste:
-   ```
-   cd C:\Users\basti\Documents\GHGFlix\mobile
-   npx eas-cli build --platform android --profile preview
-   ```
-   Dauert ~1 Std (kostenloses EAS-Kontingent). Danach mit
-   `scripts\tv-installieren.ps1` über ADB auf den Fernseher — der Weg über
-   „Downloader" ist nachweislich der, bei dem der Download abbricht.
-   Ab diesem Bau kommen reine JavaScript-Änderungen per OTA in Sekunden
-   aufs Gerät: `npx eas-cli update --branch preview`.
-2. **Am echten Gerät prüfen**, was diese Umgebung nicht kann:
-   iPhone-Wiedergabe über den neuen HLS-Weg, OTA-Auslieferung, EAS-Bau.
-3. **`mobile/test/oberflaeche.test.mjs` läuft nicht durch** (über 200 s ohne
-   Ergebnis). Nachgemessen: das passiert auch mit unveränderten Dateien, liegt
-   also am Testaufbau (Babel-Übersetzung ohne Zwischenspeicher), nicht an den
-   letzten Änderungen. `laden.test.mjs` (28 Prüfungen) läuft normal.
-4. **Trailer-Fenster und Kanäle-Seite in die Handy-/TV-App nachziehen** —
-   beides ist reines JavaScript und geht nach dem ersten Bau per OTA.
-5. **`feature/zimaos-docker-server` → `main` mergen** (OPS-021), `main` hängt
-   seit v0.9.6 fest.
+1. **Am echten Gerät prüfen**, was diese Umgebung nicht kann: Liste in
+   `docs/TEST_CHECKLIST.md`, Abschnitt „Neu in 3.8.0".
+2. Offenes aus `BEKANNTE_FEHLER.md`.
 
 **Nicht noch einmal untersuchen (schon gemessen, steht in PLAN_STATUS.md):**
 - Die APK ist technisch einwandfrei. „Problem beim Parsen des Pakets" kam vom

@@ -12,7 +12,7 @@
 # ============================================================================
 param(
   [string]$TvIp   = "",
-  [string]$Paket  = "com.bastild.ghgflix"
+  [string]$Paket  = "com.bastild.ghgflix.tv"
 )
 
 $ErrorActionPreference = "Stop"

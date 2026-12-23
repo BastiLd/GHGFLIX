@@ -1,5 +1,23 @@
 # GHGFlix — Bekannte Fehler & offene Punkte
 
+## Stand 3.8.0 (23.12.2026)
+
+Behoben sind alle in [RELEASE_3.8.0.md](docs/RELEASE_3.8.0.md) genannten Punkte. Am Code nachgesehen
+und **nicht mehr zutreffend** sind aus der Liste vom September: Nr. 1 (TMDb-v4-Schlüssel, geht als
+Bearer-Header), Nr. 2 (Erkennung auf dem Server, dieselben Parser-Tests wie am Desktop) und „`oberflaeche.test.mjs`
+hängt" (läuft in Sekunden).
+
+| | Offen | Wo |
+|---|---|---|
+| 🟠 | Filme auf „cd1/cd2" am Server: Teil 2 startet nicht von selbst, er wird unter **Fassung** gewählt | `versionLabels` in `shared/movies.js`; Folgen trennt `teileTrennen` in `server/src/scanner.js` |
+| 🟠 | Kein Bild-im-Bild in der Handy-App | expo-video kann es, braucht aber eine eigene Prüfung am Gerät |
+| 🟠 | Play/Pause-Taste am Kopfhörer steuert die Handy-App nicht | dafür fehlt eine Android-MediaSession |
+| ⚪ | Nichts davon lief bisher auf einem echten Handy oder Fernseher | `docs/TEST_CHECKLIST.md`, Abschnitt „Neu in 3.8.0" |
+
+---
+
+# Messung vom September
+
 **Stand: 23.09.2026, 22:15** · geprüft an der echten Bibliothek dieses PCs (13 Bibliotheken,
 **1558 Dateien — alle 1558 in der App**) und am Code (Desktop-App v1.5.0, Branch `main`).
 Nichts hier ist geschätzt — jede Zahl stammt aus einer Messung an Platte oder Datenbank.
