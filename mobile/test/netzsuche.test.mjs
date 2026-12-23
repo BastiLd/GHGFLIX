@@ -152,6 +152,19 @@ console.log("\n── Von Hand angegebene Adresse wird zuerst geprüft ───
   s.close();
 }
 
+console.log("\n── Eigenes Netz zuerst (auch am LAN-Kabel) ─────────────────");
+{
+  // Ersatz für fetch: merkt sich, in welchen Netzen gesucht wird, niemand antwortet.
+  const echt = globalThis.fetch, netze = [];
+  globalThis.fetch = async (url) => { const n = netzTeil(url); if (n && netze.at(-1) !== n) netze.push(n); throw new Error("keine Antwort"); };
+  await sucheServer(["http://192.168.7.2:8484"], null, null, { eigene: ["10.44.5.17"], raten: false });
+  pruefe("erst das eigene, dann das bisherige Netz, sonst keins", JSON.stringify(netze) === JSON.stringify(["192.168.7", "10.44.5", "192.168.7"]));
+  netze.length = 0;
+  await sucheServer([], null, null, { eigene: ["10.44.5.17"] });
+  pruefe("bei der ersten Einrichtung danach auch die üblichen Netze", netze[0] === "10.44.5" && netze.includes("192.168.178") && netze.length > 10);
+  globalThis.fetch = echt;
+}
+
 console.log("\n── Gleichzeitigkeit ist einstellbar ────────────────────────");
 {
   // Mit 1 gleichzeitig darf nichts kaputtgehen — nur langsamer werden.

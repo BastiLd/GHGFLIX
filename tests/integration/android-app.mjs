@@ -3,9 +3,9 @@
  *    node tests/integration/android-app.mjs pfad/zur.apk */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { KONTO, adb, bild, bis, frage, keinAbsturz, knoten, nurEmulator, ok, protokoll, raeumeAuf, richteKontoEin, sh, sieht, stand, starteServer, stoppeServer, suche, warte, zurueck } from "./android-hilfe.mjs";
+import { KONTO, adb, bild, bis, frage, keinAbsturz, knoten, nurEmulator, ok, protokoll, raeumeAuf, richteKontoEin, sh, sieht, stand, starteServer, stoppeServer, suche, tastatur, tastaturZu, warte, zurueck } from "./android-hilfe.mjs";
 
-const APK = process.argv[2], PAKET = "com.bastild.ghgflix", PORT = 19844;
+const APK = process.argv[2], PAKET = "com.bastild.ghgflix", PORT = 8484;   // 8484: Nur dort sucht die App von selbst
 nurEmulator();
 
 async function tippe(muster, ms) { const k = await sieht(muster, ms); sh(`input tap ${k.x} ${k.y}`); await warte(500); return k; }
@@ -15,6 +15,10 @@ async function rolleZu(muster, hoch = false) {
   for (let i = 0; i < 18; i++) { const k = suche(muster); if (k && k.y > 300 && k.y < 1950) return k; sh(hoch ? "input swipe 540 900 540 1500 300" : "input swipe 540 1500 540 900 300"); await warte(600); }
   return sieht(muster, 1000);
 }
+async function leere(nr) { const f = knoten().filter((k) => /EditText/.test(k.art))[nr]; sh(`input tap ${f.x} ${f.y}`); await warte(400); sh(`input keyevent 123${" 67".repeat(f.text.length)}`); await warte(300); }
+/** Wo sitzt die Unterleiste? Blieb nach dem Schließen der Tastatur ein Streifen frei, saß sie zu hoch. */
+let leiste = 0;
+const leistenLage = async () => { await sieht("Mehr"); return Math.max(...knoten().filter((k) => k.text === "Mehr").map((k) => k.y)); };
 /** Unten in der Navigation: Überschriften auf der Seite heißen oft genauso. */
 async function reiter(name) { await sieht(name); const k = knoten().filter((x) => x.text === name || x.name.startsWith(name)).sort((a, b) => b.y - a.y)[0]; sh(`input tap ${k.x} ${k.y}`); await warte(700); }
 const oeffne = async () => { sh(`am start -n ${PAKET}/.MainActivity`); await warte(1500); };
@@ -23,7 +27,7 @@ const oeffne = async () => { sh(`am start -n ${PAKET}/.MainActivity`); await war
 let fehler = 0;
 async function abschnitt(name, fn, pflicht = false) {
   console.log(`\n── ${name} ──`);
-  try { await fn(); } catch (e) {
+  try { if (!pflicht) { await reiter("Start"); await sieht("Neu hinzugefügt"); } await fn(); } catch (e) {
     fehler++; process.exitCode = 1; console.log("  ✗", e.message);
     try { bild("fehler"); console.log(protokoll()); } catch { /* Emulator antwortet nicht mehr */ }
     if (pflicht) throw e;
@@ -33,18 +37,20 @@ async function abschnitt(name, fn, pflicht = false) {
 
 try {
   await starteServer(PORT); await richteKontoEin();
-  sh("settings put secure show_ime_with_hard_keyboard 0");
+  sh("settings put secure show_ime_with_hard_keyboard 1");   // echte Bildschirmtastatur
   sh("settings put secure immersive_mode_confirmations confirmed"); // Androids einmaliger Hinweis „Viewing full screen"
   adb("logcat", "-c");
   adb("install", "-r", APK);
 
   await abschnitt("Start und Anmeldung", async () => {
     await oeffne(); await sieht("Adresse eingeben", 60000); bild("verbinden");
-    await schreibe(0, `10.0.2.2:${PORT}`); await schreibe(1, "test"); await tippe("Verbinden");
+    await tippe("Automatisch suchen"); await sieht("Server gefunden", 30000); bild("gefunden"); ok("Automatische Suche findet den Server im WLAN");
+    await tippe("Andere Adresse"); await sieht("Adresse eingeben"); await leere(0); await schreibe(0, "10.0.2.2"); await schreibe(1, "test"); bild("adresse"); await tastaturZu(); await tippe("Verbinden");
     await sieht("Dein Account", 30000); await schreibe(0, KONTO.email); await schreibe(1, KONTO.password); bild("anmelden"); await tippe("Anmelden");
     await sieht(/^(Deine Profile|Neu hinzugefügt)$/, 30000);
     if (suche("Deine Profile")) { const p = (await frage("/api/profiles"))[0].name; await tippe(new RegExp(`^(. )?${p}$`)); }
-    await sieht("Neu hinzugefügt", 30000); bild("start"); ok("App startet, verbindet sich und meldet an");
+    await sieht("Neu hinzugefügt", 30000); await tastaturZu(); bild("start"); ok("App startet, verbindet sich (Adresse ohne Port) und meldet an");
+    await reiter("Suche"); await schreibe(0, "test"); await sieht(/^Testserie/); bild("suche"); await tastaturZu(); leiste = await leistenLage(); bild("suche-ohne-tastatur"); ok("Suche mit offener Tastatur");
   }, true);
 
   await abschnitt("Wiedergabe und Qualität", async () => {
@@ -63,11 +69,15 @@ try {
   await abschnitt("Untertitel: Schriften des Geräts, Farbwähler", async () => {
     await reiter("Mehr"); const s = await rolleZu("Schrift von diesem Gerät wählen"); sh(`input tap ${s.x} ${s.y}`); await warte(2500);
     const schriften = knoten().map((k) => k.name).filter((n) => /^Schrift (?!suchen|von)/.test(n)); bild("schriften"); assert.ok(schriften.length >= 3, `Nur ${schriften.length} Schriften gefunden`); ok(`Geräteschriften gelesen, z. B. ${schriften.slice(0, 5).map((n) => n.slice(8)).join(", ")}`);
-    const farbe = await rolleZu(/^Schriftfarbe: /, true); sh(`input tap ${farbe.x} ${farbe.y}`); await sieht("Schriftfarbe: Sättigung und Helligkeit"); bild("farbwaehler"); ok("Farbwähler öffnet sich");
+    const farbe = await rolleZu(/^Schriftfarbe: /, true); sh(`input tap ${farbe.x} ${farbe.y}`); await sieht(/^Schriftfarbe: Sättigung/); bild("farbwaehler"); ok("Farbwähler öffnet sich");
+    // Ein Eingabefeld weit unten muss über der Tastatur bleiben
+    const code = await rolleZu("Farbcode"); sh(`input tap 850 ${code.y}`); await bis(tastatur, "die Tastatur geht auf", 8000); await warte(1200); bild("tastatur");
+    const feld = knoten().find((k) => k.fokus && /EditText/.test(k.art)), kante = tastatur(); assert.ok(feld && feld.unten <= kante, `Feld endet bei ${feld?.unten}, die Tastatur beginnt bei ${kante}`); ok("Eingabefeld bleibt über der Tastatur"); await tastaturZu();
   });
 
   await abschnitt("Angemeldet bleiben", async () => {
     sh(`am force-stop ${PAKET}`); await oeffne(); await sieht("Weiterschauen", 40000); assert.ok(!suche("Dein Account")); bild("neustart"); ok("Nach dem Beenden weiter angemeldet");
+    const neu = await leistenLage(); assert.ok(Math.abs(neu - leiste) <= 3, `Nach dem Tippen saß die Leiste bei ${leiste}, richtig ist ${neu}`); ok("Unterleiste sitzt auch nach dem Tippen richtig");
     adb("install", "-r", APK); await oeffne(); await sieht("Weiterschauen", 40000); ok("Nach einem Update weiter angemeldet");
     await stoppeServer(); sh(`am force-stop ${PAKET}`); await oeffne(); await sieht("Dein Server antwortet gerade nicht", 40000); bild("server-weg");
     await starteServer(); await sieht("Weiterschauen", 60000); ok("Server kurz weg: Die App wartet und meldet nicht ab");

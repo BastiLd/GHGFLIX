@@ -17,16 +17,13 @@
  * bricht der kurze Zeitgeber ab. Damit ist ein Netz in ein bis zwei Sekunden
  * durch.
  *
- * WARUM OHNE expo-network
- * Die eigene IP-Adresse ließe sich mit expo-network direkt abfragen. Das wäre
- * aber ein weiteres natives Modul — und genau so ein Modul (expo-asset) hat
- * die Fernseh-App wochenlang beim Start abstürzen lassen, weil es nur
- * mittelbar installiert war. Deshalb geht diese Datei den Weg ohne:
- *
- *   1. Ist bereits eine Adresse bekannt (frühere Verbindung), wird DEREN
- *      Netz zuerst durchsucht. Das ist der Normalfall und dauert ~1 Sekunde.
- *   2. Sonst werden die im Heimgebrauch üblichen Netze der Reihe nach
- *      durchprobiert (Fritzbox, Telekom, Google Nest, Speedport …).
+ * IN WELCHEM NETZ?
+ *   1. Im eigenen: Das Gerät kennt seine Adressen (opt.eigene, siehe
+ *      playerDevice.localAddresses).
+ *   2. Im Netz der bisherigen Adresse (frühere Verbindung).
+ *   3. Sonst werden die im Heimgebrauch üblichen Netze der Reihe nach
+ *      durchprobiert (Fritzbox, Telekom, Google Nest, Speedport …). Das hilft
+ *      auch hinter einem zweiten Router, wo der Server eine Ebene höher steht.
  *
  * Gefunden wird der Server, sobald /api/ping mit app:"ghgflix-server"
  * antwortet — eine Verwechslung mit einem anderen Gerät ist ausgeschlossen.
@@ -228,11 +225,14 @@ export async function sucheImNetz(netz, ports = [8484], fortschritt, abbruch, gl
 }
 
 /**
- * Den Server vollständig suchen: erst im bekannten Netz, dann in den üblichen.
+ * Den Server vollständig suchen: erst im eigenen Netz, dann im bekannten, dann in den üblichen.
  *
  * @param {string[]} bekannteAdressen  bisher gespeicherte Adressen
  * @param {Function} [melde]           (text: string) => void, für die Anzeige
  * @param {Function} [abbruch]
+ * @param {string[]} [opt.zusatz]      von Hand angegebene Adressen oder Netze
+ * @param {string[]} [opt.eigene]      Adressen dieses Geräts
+ * @param {boolean}  [opt.raten=true]  auch die üblichen Netze durchprobieren (über zwei Minuten)
  * @returns {Promise<{url:string, info:object}|null>}
  */
 export async function sucheServer(bekannteAdressen = [], melde, abbruch, opt = {}) {
@@ -258,13 +258,14 @@ export async function sucheServer(bekannteAdressen = [], melde, abbruch, opt = {
     if (r) return { url: normUrl(a), info: r };
   }
 
-  // 1) Netze sammeln: von Hand angegebene, dann die der bekannten Adressen,
+  // 1) Netze sammeln: von Hand angegebene, das eigene, die der bekannten Adressen,
   //    dann die üblichen Heimnetze.
   const netze = [];
   const dazu = (n) => { if (n && !netze.includes(n)) netze.push(n); };
   for (const z of zuerst) if (z.art === "netz") dazu(z.netz);
+  for (const a of opt.eigene || []) dazu(netzTeil(a));
   for (const a of bekannteAdressen) dazu(netzTeil(a));
-  for (const n of UEBLICHE_NETZE) dazu(n);
+  if (opt.raten !== false) for (const n of UEBLICHE_NETZE) dazu(n);
 
   for (const netz of netze) {
     if (abbruch?.()) return null;

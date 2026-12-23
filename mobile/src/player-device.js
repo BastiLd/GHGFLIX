@@ -47,6 +47,16 @@ export const playerDevice = {
       return new Set(Object.keys(TON_TYPEN).filter((codec) => !geht.includes(TON_TYPEN[codec])));
     } catch (e) { console.warn("GHGFlix audio formats:", e?.message); return new Set(); }
   },
+  /**
+   * Adressen dieses Geräts im Heimnetz, auch am LAN-Kabel (APK ab 3.8.0). expo-network
+   * kennt auf Android nur das WLAN.
+   * @returns {Promise<string[]>}
+   */
+  async localAddresses() {
+    if (Platform.OS === "web") return [];
+    try { const liste = await android?.getLocalAddressesAsync?.(); if (liste?.length) return liste; } catch (e) { console.warn("GHGFlix local addresses:", e?.message); }
+    try { const ip = await require("expo-network").getIpAddressAsync(); return ip && ip !== "0.0.0.0" ? [ip] : []; } catch { return []; }
+  },
   /* ── Vollbild und Querformat beim Abspielen (APK ab 3.8.0) ───────────── */
   windowAvailable: !!android?.setPlayerWindowAsync,
   async setPlayerWindow(active, landscape = false) { try { await android?.setPlayerWindowAsync?.(active, landscape); } catch (e) { console.warn("GHGFlix player window:", e?.message); } },

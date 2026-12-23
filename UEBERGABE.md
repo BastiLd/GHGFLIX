@@ -55,8 +55,11 @@ npx eas-cli build --platform android --profile preview
 npx eas-cli build --platform android --profile tv
 ```
 
-GitHub baut beide APKs bei jeder Änderung an `mobile/`, `tv/` oder `shared/` zur Probe
-(Workflow **APK-Probebau**). Schlägt er fehl, braucht man EAS gar nicht erst zu starten.
+GitHub baut beide APKs bei jeder Änderung an `mobile/`, `tv/` oder `shared/` zur Probe und
+bedient sie danach in Emulatoren (Workflow **APK-Probebau**): das Handy über
+`tests/integration/android-app.mjs`, den Fernseher nur mit der Fernbedienung über
+`android-tv.mjs`. Schlägt er fehl, braucht man EAS gar nicht erst zu starten. Die Bilder
+hängen am Lauf unter „Artifacts".
 
 **Was NOCH ZU TUN ist:**
 

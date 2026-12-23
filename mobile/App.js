@@ -29,7 +29,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Network from "expo-network";
 import { StatusBar } from "expo-status-bar";
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { AppState, BackHandler, KeyboardAvoidingView, Text, View } from "react-native";
+import { AppState, BackHandler, KeyboardAvoidingView, Platform, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from "react-native-safe-area-context";
 
 import { dedupeMovies, isMovieVersion } from "../shared/movies.js";
@@ -52,7 +52,7 @@ import { updateSuchen } from "./src/app-update.js";
 import { jetzt as einstellungenJetzt, laden as ladeEinstellungen } from "./src/einstellungen.js";
 import { C, M, beiDesignWechsel, istTV, st } from "./src/stile.js";
 import { APP_VERSION } from "./src/produkt.js";
-import { HandyShell } from "./src/HandyShell.js";
+import { HandyShell, useTastatur } from "./src/HandyShell.js";
 import { TVShell } from "../tv/src/TVShell.js";
 import { EinstellungenSeite, FilmSeite, ProfilSeite, RasterSeite, SerienSeite, StartSeite } from "./src/seiten.js";
 import { SuchSeite } from "./src/SuchSeite.js";
@@ -632,6 +632,20 @@ function AppInner() {
   );
 }
 
+/**
+ * Platz für die Bildschirmtastatur. Android zeichnet die App seit Fassung 15 bis unter die
+ * Tastatur und schiebt sie nicht mehr selbst hoch — Felder in der unteren Hälfte lagen
+ * sonst darunter.
+ *
+ * `enabled` nur, solange sie offen ist: Beim Schließen meldet React Native (0.81, Android)
+ * als Unterkante die HÖHE des sichtbaren Bereichs. KeyboardAvoidingView hält den Rest für
+ * eine Tastatur und ließe bis zum Neustart unten einen Streifen frei, auch unter dem Video.
+ */
+function TastaturPlatz({ children }) {
+  const offen = useTastatur();
+  return <KeyboardAvoidingView behavior="padding" enabled={offen || Platform.OS === "ios"} style={{ flex: 1 }}>{children}</KeyboardAvoidingView>;
+}
+
 export default function App() {
   // Design-Änderung: Farben und Maße sind neu befüllt (stile.js), einmal alles neu zeichnen.
   const [, neuZeichnen] = useReducer((n) => n + 1, 0);
@@ -642,9 +656,7 @@ export default function App() {
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
         <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
           <StatusBar style="light" hidden={istTV} />
-          {/* Android zeichnet die App seit Fassung 15 bis unter die Tastatur und schiebt sie
-              nicht mehr selbst hoch — Felder in der unteren Hälfte lagen sonst darunter. */}
-          {istTV ? inhalt : <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>{inhalt}</KeyboardAvoidingView>}
+          {istTV ? inhalt : <TastaturPlatz>{inhalt}</TastaturPlatz>}
         </SafeAreaView>
       </SafeAreaProvider>
     </Absturzfang>

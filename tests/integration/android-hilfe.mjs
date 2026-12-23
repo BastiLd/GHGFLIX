@@ -30,7 +30,7 @@ export function knoten() {
     if (a < 0 || b < 0) continue;
     return [...roh.slice(a, b).matchAll(/<node ([^>]*?)\/?>/g)].map(([, z]) => {
       const w = (n) => klartext(new RegExp(`(?:^| )${n}="([^"]*)"`).exec(z)?.[1] ?? ""), [x1, y1, x2, y2] = w("bounds").match(/\d+/g).map(Number);
-      return { text: w("text"), name: w("content-desc"), art: w("class"), paket: w("package"), druck: w("clickable") === "true", x: (x1 + x2) >> 1, y: (y1 + y2) >> 1, kennung: w("resource-id"), sichtbar: x2 > x1 && y2 > y1 };
+      return { text: w("text"), name: w("content-desc"), art: w("class"), paket: w("package"), druck: w("clickable") === "true", x: (x1 + x2) >> 1, y: (y1 + y2) >> 1, kennung: w("resource-id"), fokus: w("focused") === "true", unten: y2, sichtbar: x2 > x1 && y2 > y1 };
     }).filter((k) => k.sichtbar);
   }
   return [];
@@ -47,6 +47,9 @@ export async function sieht(muster, ms = 20000) {
   }
 }
 export const zurueck = async () => { sh("input keyevent 4"); await warte(700); };
+/** Oberkante der Bildschirmtastatur, null = zu. */
+export const tastatur = () => (/mInputShown=true/.test(sh("dumpsys input_method")) ? Number(/InputMethod'.*?touchableRegion=\[\d+,(\d+)\]/.exec(sh("dumpsys input"))?.[1] ?? 0) || null : null);
+export async function tastaturZu() { if (tastatur()) { sh("input keyevent 4"); await bis(() => !tastatur(), "die Tastatur geht zu", 8000); await warte(500); } }
 let bildNr = 0;
 export function bild(name) {
   const datei = join(AUS, `${String(++bildNr).padStart(2, "0")}-${name}.png`);

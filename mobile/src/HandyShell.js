@@ -8,7 +8,7 @@ import { Unterleiste } from "./seitenleiste.js";
 import { Icon } from "./Icons.js";
 
 /** Ist die Bildschirmtastatur offen? Dann macht die Navigation Platz für den Inhalt. */
-function useTastatur() {
+export function useTastatur() {
   const [offen, setOffen] = useState(false);
   useEffect(() => {
     const abos = [Keyboard.addListener("keyboardDidShow", () => setOffen(true)), Keyboard.addListener("keyboardDidHide", () => setOffen(false))];

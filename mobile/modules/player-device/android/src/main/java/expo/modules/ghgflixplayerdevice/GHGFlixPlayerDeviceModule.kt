@@ -18,6 +18,11 @@ import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
+import java.net.Inet4Address
+import java.net.NetworkInterface
+
+/** Wi-Fi, network cable and hotspot. Not the mobile network, nobody's server is in there. */
+private val homeNetwork = Regex("^(eth|en|usb|rndis|wlan|swlan|ap|br)")
 
 /** Small device functions the player needs. Every one of them is optional for the
  * JavaScript side: an older app without them keeps working, just with less. */
@@ -72,6 +77,16 @@ class GHGFlixPlayerDeviceModule : Module() {
         else Typeface.createFromFile(path)
       ReactFontManager.getInstance().addCustomFont(name, typeface ?: error("Font cannot be read"))
     }.runOnQueue(Queues.MAIN)
+
+    /** Own IPv4 addresses at home. expo-network only knows Wi-Fi: a TV on a network cable
+     * could not tell in which network to look for the server. */
+    AsyncFunction("getLocalAddressesAsync") {
+      NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+        .filter { it.isUp && homeNetwork.containsMatchIn(it.name) }
+        .flatMap { it.inetAddresses.toList() }
+        .filter { it is Inet4Address && it.isSiteLocalAddress }
+        .mapNotNull { it.hostAddress }
+    }
 
     /** Full screen while playing; landscape on request, whatever the rotation lock says. */
     AsyncFunction("setPlayerWindowAsync") { active: Boolean, landscape: Boolean ->

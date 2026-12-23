@@ -18,7 +18,7 @@ try {
   sh("settings put secure show_ime_with_hard_keyboard 0"); sh("settings put secure immersive_mode_confirmations confirmed");
   adb("logcat", "-c"); adb("install", "-r", APK);
   sh(`am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -n ${PAKET}/.MainActivity`);
-  await sieht("Server gefunden", 120000); bild("tv-gefunden"); ok("Die App findet den Server im Netz von selbst");
+  await sieht("Server gefunden", 60000); bild("tv-gefunden"); ok("Die App findet den Server im Netz von selbst");
   await druecke("hoch"); await tippe("test"); await druecke("runter"); await markiert(/Verbinden/, "Verbinden"); await druecke("ok");
   await sieht("Dein Account", 40000); await warte(1000); await tippe(KONTO.email); await druecke("runter"); await tippe(KONTO.password); await druecke("runter"); await markiert(/Anmelden/, "Anmelden"); bild("tv-anmelden"); await druecke("ok");
   await sieht(/^(Deine Profile|Neu hinzugefügt)$/, 40000); if (suche("Deine Profile")) { await warte(800); await druecke("ok"); }

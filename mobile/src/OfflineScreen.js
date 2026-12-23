@@ -14,6 +14,7 @@ import { FokusReihe } from "./fokus.js";
 import { Knopf } from "./bausteine.js";
 import { Wortmarke } from "./Wortmarke.js";
 import { sucheServer } from "./netzsuche.js";
+import { playerDevice } from "./player-device.js";
 import { C, M, gross, st } from "./stile.js";
 
 export function OfflineScreen({ conn, hinweis, aufVersuch, aufGefunden, aufAdresse }) {
@@ -22,20 +23,24 @@ export function OfflineScreen({ conn, hinweis, aufVersuch, aufGefunden, aufAdres
   const anstoss = useRef(() => {});
 
   useEffect(() => {
-    let aktiv = true, runde = 0, timer = null, laeuft = false;
+    let aktiv = true, runde = 0, timer = null, laeuft = false, nochmal = false;
     const versuchen = async () => {
-      if (!aktiv || laeuft || AppState.currentState === "background") return;
-      laeuft = true; clearTimeout(timer); runde++;
+      if (!aktiv || AppState.currentState === "background") return;
+      if (laeuft) { nochmal = true; return; }   // „Jetzt versuchen" bricht eine laufende Suche ab
+      laeuft = true; nochmal = false; clearTimeout(timer); runde++;
       setMelde("Verbindung wird hergestellt …");
       let da = await halt.current.aufVersuch();
-      // Nach drei Fehlversuchen: neue Adresse im bekannten Netz suchen.
+      /* Nach drei Fehlversuchen: neue Adresse suchen, aber nur im eigenen und im bisherigen
+         Netz. Alle üblichen Netze dauern über zwei Minuten, und so lange merkte die App
+         nicht, dass der Server längst wieder da ist. */
       if (aktiv && !da && runde % 6 === 3) {
         const c = halt.current.conn, bekannt = [c?.manualUrl, ...(c?.list || []).map((e) => e.url)].filter(Boolean);
-        const treffer = await sucheServer(bekannt, setMelde, () => !aktiv);
+        const treffer = await sucheServer(bekannt, setMelde, () => !aktiv || nochmal, { eigene: await playerDevice.localAddresses(), raten: false });
         if (aktiv && treffer && (!c?.serverId || treffer.info?.id === c.serverId)) da = await halt.current.aufGefunden(treffer.url);
       }
       laeuft = false;
       if (!aktiv || da) return;
+      if (nochmal) { void versuchen(); return; }
       const warten = Math.min(30, 3 + runde * 2);
       setMelde(`Nächster Versuch in ${warten} Sekunden`);
       timer = setTimeout(versuchen, warten * 1000);

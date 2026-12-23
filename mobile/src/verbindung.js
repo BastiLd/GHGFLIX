@@ -7,14 +7,14 @@
  * am Handy ist sie oft schneller, und für einen Server außerhalb des
  * Heimnetzes (Fernzugriff) gibt es keinen anderen Weg.
  */
-import * as Network from "expo-network";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Platform, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import { FKnopf, FokusReihe } from "./fokus.js";
 import { FFeld, Knopf, QrBild } from "./bausteine.js";
 import { C, M, gross, st } from "./stile.js";
 import { Wortmarke } from "./Wortmarke.js";
-import { netzTeil, normAdresse, normUrl, ping, sucheServer } from "./netzsuche.js";
+import { normAdresse, normUrl, ping, sucheServer } from "./netzsuche.js";
+import { playerDevice } from "./player-device.js";
 import { istAngemeldet } from "./verbindungsdaten.js";
 
 /** Derselbe Server, bei dem dieses Gerät schon angemeldet ist? */
@@ -61,13 +61,11 @@ export function VerbindungsScreen({ conn, aufSpeichern, aufAbbruch }) {
     abbruchRef.current = false;
     setZustand("suche");
     setMelde("Server wird gesucht …");
-    let eigenesNetz = null;
-    if (Platform.OS !== "web") try { const ip=await Network.getIpAddressAsync(); if(ip!=="0.0.0.0") eigenesNetz=netzTeil(ip); } catch {}
     const t = await sucheServer(
       bekannte,
       setMelde,
       () => abbruchRef.current,
-      { zusatz: [...(typeof zusatz === "string" && zusatz.trim() ? [zusatz] : []), ...(eigenesNetz ? [eigenesNetz] : [])] },
+      { zusatz: typeof zusatz === "string" && zusatz.trim() ? [zusatz] : [], eigene: await playerDevice.localAddresses() },
     );
     if (abbruchRef.current) return;
     if (t) {
