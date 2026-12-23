@@ -19,7 +19,9 @@ async function tippe(text, weg) {
   await druecke("ok"); await bis(tastatur, "die Bildschirmtastatur öffnet sich beim ersten OK", 8000);
   sh(`input text '${text}'`); await warte(600); bild(`tv-tastatur-${weg}`);
   if (weg === "haken") {   // ✓ auf der Bildschirmtastatur, vom Wortvorschlag aus: fünfmal ↓, viermal →
-    sh("input keyevent 20 20 20 20 20"); sh("input keyevent 22 22 22 22"); await warte(500); bild("tv-haken", "scale=640:-1"); sh("input keyevent 23");
+    // Einzeln und in Ruhe: Bei fünf Tasten auf einmal stürzte die Google-Tastatur selbst ab
+    await warte(1500); for (const t of [20, 20, 20, 20, 20, 22, 22, 22, 22]) { sh(`input keyevent ${t}`); await warte(350); }
+    bild("tv-haken", "scale=640:-1"); sh("input keyevent 23");
   } else await druecke(weg);
   await bis(() => !tastatur(), `die Tastatur schließt sich (${weg})`, 8000); await warte(500); await melde(weg);
 }

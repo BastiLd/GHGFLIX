@@ -24,6 +24,19 @@ const leistenLage = async () => { await sieht("Mehr"); return Math.max(...knoten
 async function reiter(name) { await sieht(name); const k = knoten().filter((x) => x.text === name || x.name.startsWith(name)).sort((a, b) => b.y - a.y)[0]; sh(`input tap ${k.x} ${k.y}`); await warte(700); }
 const oeffne = async () => { sh(`am start -n ${PAKET}/.MainActivity`); await warte(1500); };
 
+const stelle = async () => (await stand("movie", 1)).position;
+async function spieleFilm() { await tippe(/^Film\b/); await tippe(/^(Abspielen|Fortsetzen)/); const vor = await stelle(); await bis(async () => (await stelle()) > vor + 5, "der Film läuft"); }
+/** @returns {Promise<number>} letzter Stand, den der Server vor dem Ausfall kennt */
+async function netzAus() { sh("svc wifi disable; svc data disable"); await warte(1500); return stelle(); }
+const netzAn = () => sh("svc wifi enable; svc data enable");
+/** Läuft der Film nach dem Ausfall wirklich weiter? Die erste neue Meldung ist nur die Stelle, an
+ *  der der Vorrat aufgebraucht war. Erst was DANACH dazukommt, ist neu Geladenes. */
+async function laeuftWieder(davor) {
+  const steht = await bis(async () => { const p = await stelle(); return p > davor && p; }, "die App meldet sich wieder", 60000), ab = Date.now();
+  await bis(async () => (await stelle()) > steht + 12, `der Film läuft weiter (steht bei ${steht} s)`, 90000);
+  return `stand bei ${steht.toFixed(0)} s und lief von selbst weiter (12 s Film nach ${Math.round((Date.now() - ab) / 1000)} s)`;
+}
+
 /** Ein Abschnitt, immer ab der Startseite; scheitert er, geht es mit dem nächsten weiter. */
 let fehler = 0;
 async function abschnitt(name, fn, pflicht = false) {
@@ -115,19 +128,13 @@ try {
   });
 
   await abschnitt("Netz über eine Minute weg", async () => {
-    await tippe(/^Film\b/); await tippe(/^(Abspielen|Fortsetzen)/); const vor = (await stand("movie", 1)).position;
-    await bis(async () => (await stand("movie", 1)).position > vor + 5, "der Film läuft");
-    const beim = (await stand("movie", 1)).position; sh("svc wifi disable; svc data disable"); await warte(75000); bild("ohne-netz"); sh("svc wifi enable; svc data enable");
-    // Die erste Meldung ist nur der Stand, bei dem der Vorrat aufgebraucht war. Erst was danach kommt, zählt.
-    const stehenGeblieben = await bis(async () => { const p = (await stand("movie", 1)).position; return p > beim && p; }, "die App meldet sich wieder", 60000), ab = Date.now();
-    await bis(async () => (await stand("movie", 1)).position > stehenGeblieben + 12, `nach der Unterbrechung geht es weiter (steht bei ${stehenGeblieben} s)`, 90000); bild("wieder-da"); ok(`Über eine Minute ohne Netz: Der Film steht bei ${stehenGeblieben.toFixed(0)} s und läuft danach von selbst weiter (12 s Film nach ${Math.round((Date.now() - ab) / 1000)} s)`);
+    await spieleFilm(); const davor = await netzAus(); await warte(75000); bild("ohne-netz"); netzAn();
+    ok(`Über eine Minute ohne Netz: Der Film ${await laeuftWieder(davor)}`); bild("wieder-da");
   });
 
   await abschnitt("Netz so lange weg, dass der Player aufgibt", async () => {
-    await tippe(/^Film\b/); await tippe(/^(Abspielen|Fortsetzen)/); const vor = (await stand("movie", 1)).position; await bis(async () => (await stand("movie", 1)).position > vor + 5, "der Film läuft");
-    sh("svc wifi disable; svc data disable"); await sieht(/Sobald er wieder antwortet/, 240000); bild("aufgegeben"); sh("svc wifi enable; svc data enable");
-    const steht = await bis(async () => { const p = (await stand("movie", 1)).position; return p > vor + 5 && p; }, "die App meldet sich wieder", 60000);
-    await bis(async () => (await stand("movie", 1)).position > steht + 12, `der Film läuft wieder (steht bei ${steht} s)`, 90000); bild("von-selbst-weiter"); ok(`Player hatte aufgegeben und macht bei ${steht.toFixed(0)} s von selbst weiter`);
+    await spieleFilm(); const davor = await netzAus(); await sieht(/Sobald er wieder antwortet/, 240000); bild("aufgegeben"); netzAn();
+    ok(`Player hatte aufgegeben: Der Film ${await laeuftWieder(davor)}`); bild("von-selbst-weiter");
   });
 
   console.log("  Decoder:", [...new Set(adb("logcat", "-d").toString().match(/(?:c2|OMX)\.[\w.]*(?:avc|h264)[\w.]*decoder/g) ?? ["?"])].join(", "));

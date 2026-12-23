@@ -97,6 +97,7 @@ export async function geraetNeuStarten() {
   await bis(() => { try { return adb("shell", "getprop sys.boot_completed").toString().trim() === "1"; } catch { return false; } }, "das Gerät startet neu", 240000);
   await warte(6000); sh("input keyevent 82"); sh("wm dismiss-keyguard"); await warte(1500);
 }
-/** Fehlermeldungen der App und des Systems aus dem Android-Protokoll. */
-export const protokoll = (zeilen = 25) => adb("logcat", "-d", "-t", "600", "*:W").toString().split("\n").filter((z) => /ReactNative|AndroidRuntime|ghgflix|Exo|expo/i.test(z)).slice(-zeilen).join("\n");
+/** Abstürze (auch fremder Programme, etwa der Tastatur) und die letzten Meldungen der App. */
+export const protokoll = (zeilen = 12) => [...adb("logcat", "-d", "-b", "crash").toString().split("\n").filter((z) => /FATAL|Process:|Exception|Error|Caused by/.test(z)).slice(-12),
+  ...adb("logcat", "-d", "-t", "600", "*:W").toString().split("\n").filter((z) => /ReactNative|ghgflix|Exo|expo/i.test(z) && !/unknown tag: -1/.test(z)).slice(-zeilen)].map((z) => z.slice(0, 400)).join("\n");
 export function keinAbsturz(paket) { const text = adb("logcat", "-d", "-b", "crash").toString(); assert.ok(!text.includes(paket), text.slice(-3000)); ok("Kein Absturz im Protokoll"); }
