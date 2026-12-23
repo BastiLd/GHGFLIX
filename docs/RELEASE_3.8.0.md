@@ -28,7 +28,8 @@ Alle Pakete tragen Version **3.8.0**, Android **Versionscode 25**, iOS-Buildnumm
 
 - Vollbild ohne Statusleiste, Drehknopf auch bei gesperrter Bildschirmdrehung, Bild bis in die Ecken, Knöpfe außerhalb der Kamera-Aussparung.
 - Tonspur, Untertitel, Tempo und Bildanpassung bleiben für die nächsten Folgen derselben Serie.
-- Verbindungsabriss: Der Player versucht es über eine Minute lang weiter und macht an derselben Stelle weiter. Beim Wechsel WLAN ↔ unterwegs wechselt die App selbst die Serveradresse.
+- Verbindungsabriss: Der Player versucht es über eine Minute lang weiter und macht an derselben Stelle weiter. Dauert es länger (Tunnel, Router-Neustart), geht es bis zu einer Viertelstunde lang von selbst weiter, sobald der Server wieder antwortet. Ebenso in Browser und Windows.
+- Beim Wechsel WLAN ↔ unterwegs wechselt die App selbst die Serveradresse. Ein Funkloch zählt nicht mehr als langsame Leitung, die Automatik beginnt danach wieder in guter Qualität.
 - Pausiert beim Verlassen der App, bei gesperrtem Bildschirm und beim Abziehen der Kopfhörer.
 - Kann das Handy den Ton (AC3, DTS, MP2) oder das Bild einer Datei nicht abspielen, wandelt der Server um. Bisher lief der Film stumm oder schwarz.
 - Suche auch nach Folgen und Genres, Sortieren und Filtern, Besetzung, ähnliche Titel, Trailer, Bonusmaterial, Fassungen (1080p/720p), „Staffel gesehen", Langdruck-Menü auf Karten, Nach-unten-Ziehen zum Auffrischen.
@@ -37,7 +38,14 @@ Alle Pakete tragen Version **3.8.0**, Android **Versionscode 25**, iOS-Buildnumm
 - Beim Verbinden genügt die IP-Adresse ohne `:8484`.
 - Zurück behält Suchtext und Scrollposition. Neue Filme erscheinen ohne Neustart der App.
 - Die App meldet neue Fassungen selbst und bietet sie zum Installieren an, auch am Fernseher.
-- TV: ← und → spulen auch mehrfach hintereinander, Menüs beginnen beim aktuellen Eintrag.
+- Die Navigationsleiste von Android ist dunkel wie die App, auch bei hellem System-Design.
+
+### Fernseher
+
+- **Die Fernbedienung bleibt ansprechbar.** In 3.7.0 kam auf Android TV 14 nach dem ersten Druck auf ↓ keine Taste mehr an, bis man zufällig ↑ drückte. Schuld war ein Zusatzpaket für die Wischgeste „Systemlautstärke", das nur das Handy braucht.
+- Am LAN-Kabel findet der Fernseher den Server sofort. Bisher kannte die App dort ihr eigenes Netz nicht, suchte über zwei Minuten und fand ihn in ungewöhnlichen Netzen gar nicht.
+- OK auf einem Textfeld öffnet gleich die Bildschirmtastatur. Bisher erschien nur ein Cursor.
+- ← und → spulen auch mehrfach hintereinander, Menüs beginnen beim aktuellen Eintrag.
 
 ## Browser und Windows
 

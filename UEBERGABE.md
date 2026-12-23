@@ -59,13 +59,26 @@ GitHub baut beide APKs bei jeder Änderung an `mobile/`, `tv/` oder `shared/` zu
 bedient sie danach in Emulatoren (Workflow **APK-Probebau**): das Handy über
 `tests/integration/android-app.mjs`, den Fernseher nur mit der Fernbedienung über
 `android-tv.mjs`. Schlägt er fehl, braucht man EAS gar nicht erst zu starten. Die Bilder
-hängen am Lauf unter „Artifacts".
+hängen am Lauf unter „Artifacts". Mit `DIAGNOSE=1` protokolliert der TV-Ablauf nach jeder
+Taste, welche Ansicht den Android-Fokus hält.
 
 **Was NOCH ZU TUN ist:**
 
 1. **Am echten Gerät prüfen**, was diese Umgebung nicht kann: Liste in
    `docs/TEST_CHECKLIST.md`, Abschnitt „Neu in 3.8.0".
 2. Offenes aus `BEKANNTE_FEHLER.md`.
+
+**Fallen in React Native 0.81, alle im Emulator gemessen:**
+- *Fernbedienung tot:* Tasten kommen nur an, solange der Android-Fokus UNTER der
+  React-Wurzel liegt. Jedes native Paket, das `android.R.id.content` fokussiert, legt den
+  Fernseher lahm. `react-native-volume-manager` tut das und ist deshalb in
+  `mobile/react-native.config.js` für die TV-App ausgeschlossen.
+- *Streifen unten nach dem Tippen:* `keyboardDidHide` meldet die Höhe statt der Unterkante.
+  Deshalb ist `KeyboardAvoidingView` nur bei offener Tastatur eingeschaltet (`App.js`).
+- *Kein Netz am LAN-Kabel:* `expo-network` kennt nur die WLAN-Adresse. Die eigenen Adressen
+  liefert `playerDevice.localAddresses()`.
+- *Tastatur am Fernseher:* `focus()` öffnet sie nur bei Touch-Bedienung, sonst
+  `playerDevice.showKeyboard()`.
 
 **Nicht noch einmal untersuchen (schon gemessen, steht in PLAN_STATUS.md):**
 - Die APK ist technisch einwandfrei. „Problem beim Parsen des Pakets" kam vom

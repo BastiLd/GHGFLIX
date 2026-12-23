@@ -24,11 +24,15 @@ const leistenLage = async () => { await sieht("Mehr"); return Math.max(...knoten
 async function reiter(name) { await sieht(name); const k = knoten().filter((x) => x.text === name || x.name.startsWith(name)).sort((a, b) => b.y - a.y)[0]; sh(`input tap ${k.x} ${k.y}`); await warte(700); }
 const oeffne = async () => { sh(`am start -n ${PAKET}/.MainActivity`); await warte(1500); };
 
-/** Ein Abschnitt; scheitert er, geht es nach einem Neustart der App mit dem nächsten weiter. */
+/** Ein Abschnitt, immer ab der Startseite; scheitert er, geht es mit dem nächsten weiter. */
 let fehler = 0;
 async function abschnitt(name, fn, pflicht = false) {
   console.log(`\n── ${name} ──`);
-  try { if (!pflicht) { await reiter("Start"); await sieht("Neu hinzugefügt"); } await fn(); } catch (e) {
+  try {
+    // Läuft noch ein Film, lässt sich die Oberfläche nicht auslesen: dann erst neu starten
+    if (!pflicht) { if (!suche("Mehr")) { sh(`am force-stop ${PAKET}`); await oeffne(); } await reiter("Start"); await sieht("Neu hinzugefügt"); }
+    await fn();
+  } catch (e) {
     fehler++; process.exitCode = 1; console.log("  ✗", e.message);
     try { bild("fehler"); console.log(protokoll()); } catch { /* Emulator antwortet nicht mehr */ }
     if (pflicht) throw e;

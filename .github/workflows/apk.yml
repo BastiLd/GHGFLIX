@@ -102,14 +102,6 @@ jobs:
           timeout 120 adb wait-for-device || { tail -n 40 emulator.log; exit 1; }
           timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
           for a in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $a 0; done
-      - name: Vergleich mit 3.7.0
-        if: matrix.art == 'tv'
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download v3.7.0 -p 'GHGFlix-TV-3.7.0.apk' -D alt
-          node tests/integration/tv-alt.mjs alt/GHGFlix-TV-3.7.0.apk
       - name: App bedienen
         run: node tests/integration/${{ matrix.skript }} "$(ls apk/*.apk)"
       - if: always()

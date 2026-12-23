@@ -18,7 +18,9 @@ async function melde(taste) {
 async function tippe(text, weg) {
   await druecke("ok"); await bis(tastatur, "die Bildschirmtastatur öffnet sich beim ersten OK", 8000);
   sh(`input text '${text}'`); await warte(600); bild(`tv-tastatur-${weg}`);
-  if (weg === "haken") sh("input tap 1275 1011"); else await druecke(weg);     // ✓ auf der Bildschirmtastatur
+  if (weg === "haken") {   // ✓ auf der Bildschirmtastatur: ganz unten, siebte Taste von links
+    sh("input keyevent 20 20 20 20 20"); sh("input keyevent 21 21 21 21 21 21 21"); sh("input keyevent 22 22 22 22 22 22"); await warte(500); bild("tv-haken", "scale=640:-1"); sh("input keyevent 23");
+  } else await druecke(weg);
   await bis(() => !tastatur(), `die Tastatur schließt sich (${weg})`, 8000); await warte(500); await melde(weg);
 }
 /** Was hat gerade die Markierung? Die App kennzeichnet es selbst (testID "tv-focus"). */
@@ -49,5 +51,11 @@ try {
   await druecke("ok"); await warte(3000); const pause = (await stand("movie", 1)).position; await warte(12000); assert.ok((await stand("movie", 1)).position - pause < 2, "OK hält den Film nicht an"); bild("tv-pause"); ok("OK hält an");
   await druecke("ok"); await warte(7000); await druecke("rechts", "rechts"); await bis(async () => (await stand("movie", 1)).position > pause + 50, "→ → springt eine Minute vor"); bild("tv-gespult"); ok("→ bei ausgeblendeter Leiste spult");
   await druecke("zurueck"); await sieht(/Angesehen bis/); await druecke("zurueck"); await sieht("Weiterschauen"); ok("Zurück führt Schritt für Schritt zur Startseite");
+  // Erste Einrichtung ohne Tippen: Der Fernseher zeigt einen Code, das Handy gibt das Passwort ein
+  sh(`pm clear ${PAKET}`); sh(START); await sieht("Server gefunden", 60000); await warte(800);
+  for (let i = 0; i < 4 && !/Mit Handy/.test(auswahl()); i++) await druecke(/Verbinden/.test(auswahl()) ? "rechts" : "runter");
+  await markiert(/Mit Handy verbinden/, "Mit Handy verbinden"); await druecke("ok"); const code = (await sieht(/^[34679ACDEFGHJKMNPQRTUVWXY]{6}$/, 15000)).text; bild("tv-kopplung");
+  const antwort = await fetch("http://127.0.0.1:8484/koppeln", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ code, password: "test", passwort: "test" }) }); assert.ok(antwort.ok, `Kopplung am Handy: ${antwort.status}`);
+  await sieht("Dein Account", 30000); ok("Kopplung mit dem Handy: Der Fernseher verbindet sich ohne Eingabe");
   keinAbsturz(PAKET); console.log("\nAlles bestanden.");
 } catch (e) { console.log("  ✗", e.message); process.exitCode = 1; try { bild("tv-fehler"); console.log(protokoll()); } catch { /* Emulator antwortet nicht mehr */ } } finally { await raeumeAuf(); }
