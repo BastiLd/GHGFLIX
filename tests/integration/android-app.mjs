@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { KONTO, adb, bild, bis, frage, geraetNeuStarten, keinAbsturz, knoten, nurEmulator, ok, protokoll, raeumeAuf, richteKontoEin, sh, sieht, stand, starteServer, stoppeServer, suche, tastatur, tastaturZu, warte, zurueck } from "./android-hilfe.mjs";
 
 const APK = process.argv[2], PAKET = "com.bastild.ghgflix", PORT = 8484;   // 8484: Nur dort sucht die App von selbst
-const NUR_VIDEO = "crop=1080:640:0:880,scale=640:-1";   // hochkant liegt das Bild in der Mitte
+const BILD_UND_TEXT = "crop=1080:1330:0:880,scale=600:-1";   // hochkant stehen Untertitel unter dem Bild
 nurEmulator();
 
 async function tippe(muster, ms) { const k = await sieht(muster, ms); sh(`input tap ${k.x} ${k.y}`); await warte(500); return k; }
@@ -61,18 +61,20 @@ try {
     assert.ok((await stand("movie", 1)).position - beimVerlassen < 2, "Nach dem Verlassen der App lief der Film weiter"); ok("Beim Verlassen der App hält der Film an");
     await oeffne(); await sieht(/^Qualität/, 20000); bild("angehalten");
     // „Stelle 23" muss zu der Zeit stehen, die oben links ins Testbild eingebrannt ist
-    await tippe(/^Sprache & Untertitel/); await tippe("Untertitel"); bild("spuren"); await tippe(/^Untertitel: (?!Aus)/); await zurueck(); await tippe("Abspielen"); await warte(6000); bild("untertitel", NUR_VIDEO); sh("input keyevent 3"); await warte(1500); await oeffne();
+    await tippe(/^Sprache & Untertitel/); await tippe("Untertitel"); bild("spuren"); await tippe(/^Untertitel: (?!Aus)/); await zurueck(); await tippe("Abspielen"); await warte(6000); bild("untertitel", BILD_UND_TEXT); sh("input keyevent 3"); await warte(1500); await oeffne();
     await tippe(/^Qualität/); await sieht("Automatisch"); bild("qualitaet"); await tippe("360p");
     await bis(() => { try { return /scale=[^ ]*640/.test(execFileSync("pgrep", ["-af", "ffmpeg"]).toString()); } catch { return false; } }, "der Server rechnet auf 360p um"); ok("Qualität 360p kommt vom Server");
     if (suche("Abspielen")) await tippe("Abspielen");
-    await bis(async () => (await stand("movie", 1)).position > beimVerlassen + 8, "läuft in 360p weiter"); const danach = (await stand("movie", 1)).position; assert.ok(danach < beimVerlassen + 60, `Sprung von ${beimVerlassen} auf ${danach}`); bild("360p"); bild("360p-untertitel", NUR_VIDEO); ok("… und läuft an derselben Stelle weiter");
+    // Über 30 Sekunden: Erst dann erscheint der Film unter „Weiterschauen"
+    await bis(async () => (await stand("movie", 1)).position > Math.max(35, beimVerlassen + 8), "läuft in 360p weiter"); const danach = (await stand("movie", 1)).position; assert.ok(danach < beimVerlassen + 60, `Sprung von ${beimVerlassen} auf ${danach}`); bild("360p"); bild("360p-untertitel", BILD_UND_TEXT); ok("… und läuft an derselben Stelle weiter");
     await zurueck(); await sieht(/Angesehen bis/); bild("detail"); await zurueck(); await sieht("Neu hinzugefügt");
   });
 
   await abschnitt("Untertitel: Schriften des Geräts, Farbwähler", async () => {
     await reiter("Mehr"); const s = await rolleZu("Schrift von diesem Gerät wählen"); sh(`input tap ${s.x} ${s.y}`); await warte(2500);
     const schriften = knoten().map((k) => k.name).filter((n) => /^Schrift (?!suchen|von)/.test(n)); bild("schriften"); assert.ok(schriften.length >= 3, `Nur ${schriften.length} Schriften gefunden`); ok(`Geräteschriften gelesen, z. B. ${schriften.slice(0, 5).map((n) => n.slice(8)).join(", ")}`);
-    const eine = schriften.map((n) => n.slice(8)).find((n) => /Dancing|Carrois|Coming|Cutive/.test(n)) ?? schriften.at(-1).slice(8); const wahl = await rolleZu(`Schrift ${eine}`); sh(`input tap ${wahl.x} ${wahl.y}`); await warte(1200);
+    const eine = "Dancing Script", such = await rolleZu("Schrift suchen"); sh(`input tap ${such.x} ${such.y}`); await warte(600); sh("input text 'dancing'"); await warte(800); await tastaturZu();
+    const wahl = await rolleZu(`Schrift ${eine}`); sh(`input tap ${wahl.x} ${wahl.y}`); await warte(1200);
     await rolleZu("So sehen deine Untertitel aus. Auch über zwei Zeilen.", true); bild("schrift-vorschau"); ok(`Schrift ${eine} gewählt`);
     const farbe = await rolleZu(/^Schriftfarbe: /, true); sh(`input tap ${farbe.x} ${farbe.y}`); await sieht(/^Schriftfarbe: Sättigung/); bild("farbwaehler"); ok("Farbwähler öffnet sich");
     // Ein Eingabefeld weit unten muss über der Tastatur bleiben
@@ -106,6 +108,14 @@ try {
     await bis(async () => (await stand("movie", 1)).position > stehenGeblieben + 12, `nach der Unterbrechung geht es weiter (steht bei ${stehenGeblieben} s)`, 90000); bild("wieder-da"); ok(`Über eine Minute ohne Netz: Der Film steht bei ${stehenGeblieben.toFixed(0)} s und läuft danach von selbst weiter (12 s Film nach ${Math.round((Date.now() - ab) / 1000)} s)`);
   });
 
+  await abschnitt("Netz so lange weg, dass der Player aufgibt", async () => {
+    await tippe(/^Film\b/); await tippe(/^(Abspielen|Fortsetzen)/); const vor = (await stand("movie", 1)).position; await bis(async () => (await stand("movie", 1)).position > vor + 5, "der Film läuft");
+    sh("svc wifi disable; svc data disable"); await sieht(/Sobald er wieder antwortet/, 240000); bild("aufgegeben"); sh("svc wifi enable; svc data enable");
+    const steht = await bis(async () => { const p = (await stand("movie", 1)).position; return p > vor + 5 && p; }, "die App meldet sich wieder", 60000);
+    await bis(async () => (await stand("movie", 1)).position > steht + 12, `der Film läuft wieder (steht bei ${steht} s)`, 90000); bild("von-selbst-weiter"); ok(`Player hatte aufgegeben und macht bei ${steht.toFixed(0)} s von selbst weiter`);
+  });
+
+  console.log("  Decoder:", [...new Set(adb("logcat", "-d").toString().match(/(?:c2|OMX)\.[\w.]*(?:avc|h264)[\w.]*decoder/g) ?? ["?"])].join(", "));
   keinAbsturz(PAKET);
   console.log(fehler ? `\n${fehler} Abschnitt(e) fehlgeschlagen.` : "\nAlles bestanden.");
 } catch (e) { console.log("\n✗", e.message); process.exitCode = 1; } finally { await raeumeAuf(); }

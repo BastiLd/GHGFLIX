@@ -45,33 +45,38 @@ function Regler({ zeile, bereich, name, anzeige, aufSchritt }) {
 }
 
 /** Beim Ziehen ändert sich der Wert mit jedem Bild; Speichern und Neuzeichnen der ganzen
- *  Seite so oft ließ ältere Handys stocken. Weitergegeben wird höchstens alle 80 ms. */
+ *  Seite so oft ließ ältere Handys stocken. Weitergegeben wird höchstens alle 80 ms.
+ *  @returns {[(wert) => void, () => boolean]} melden, und: ist gerade etwas unterwegs? */
 function useGedrosselt(fn) {
   const halt = useRef(fn), offen = useRef(null), uhr = useRef(null);
   halt.current = fn;
   useEffect(() => () => { clearTimeout(uhr.current); if (offen.current) halt.current(offen.current); }, []);
-  return (wert) => {
+  return [(wert) => {
     if (uhr.current) { offen.current = wert; return; }
     halt.current(wert);
     const pause = () => { uhr.current = null; if (offen.current) { halt.current(offen.current); offen.current = null; uhr.current = setTimeout(pause, 80); } };
     uhr.current = setTimeout(pause, 80);
-  };
+  }, () => uhr.current !== null];
 }
 
 export function FarbWaehler({ label, wert, aufWert, bereich = "dialog", zeile = 1 }) {
   const [offen, setOffen] = useState(false);
   // Eigener Stand in HSV: Bei Grau und Schwarz geht der Farbton in #rrggbb
   // verloren, der Regler spränge sonst beim Ziehen auf Rot zurück.
-  const [hsv, setHsv] = useState(() => hexToHsv(wert));
+  const [hsv, zeigen] = useState(() => hexToHsv(wert));
+  const stand = useRef(hsv);   // beim Ziehen oft neuer als das zuletzt Gezeichnete
+  const setHsv = (neu) => { stand.current = neu; zeigen(neu); };
   const [text, setText] = useState(wert), [fehler, setFehler] = useState(false);
+  const [melden, unterwegs] = useGedrosselt(aufWert);
   useEffect(() => {
     setText(wert); setFehler(false);
-    setHsv((alt) => { if (hsvToHex(alt) === wert) return alt; const neu = hexToHsv(wert); return neu.s === 0 ? { ...neu, h: alt.h } : neu; });
+    // Beim Ziehen kommt hier der eigene, ältere Wert zurück: Mit ihm spränge der Griff zurück.
+    if (unterwegs() || hsvToHex(stand.current) === wert) return;
+    const neu = hexToHsv(wert); setHsv(neu.s === 0 ? { ...neu, h: stand.current.h } : neu);
   }, [wert]);
-  const melden = useGedrosselt(aufWert);
-  const setze = (teil) => { const neu = { ...hsv, ...teil }; setHsv(neu); melden(hsvToHex(neu)); };
+  const setze = (teil) => { setHsv({ ...stand.current, ...teil }); melden(hsvToHex(stand.current)); };
   // Von Weiß, Grau oder Schwarz aus wäre ein neuer Farbton unsichtbar.
-  const farbton = (h) => setze({ h, ...(hsv.s < 0.02 ? { s: 1 } : {}), ...(hsv.v < 0.02 ? { v: 1 } : {}) });
+  const farbton = (h) => setze({ h, ...(stand.current.s < 0.02 ? { s: 1 } : {}), ...(stand.current.v < 0.02 ? { v: 1 } : {}) });
   const uebernehmen = () => { const hex = parseHex(text); if (hex) { setFehler(false); aufWert(hex); } else setFehler(true); };
   const prozent = (v) => `${Math.round(v * 100)} %`;
 
