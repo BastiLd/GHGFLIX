@@ -1,0 +1,56 @@
+# Alle Oberflächen wirklich bedient. Bewusst NICHT Teil von „Checks": Davon hängt das
+# Veröffentlichen von Server-Image und Website ab, und ein Browsertest auf einem
+# überlasteten Rechner soll kein Server-Update aufhalten.
+name: Bedienung
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  # Handy- und TV-App im Browser wirklich bedient: Qualität, Halten für 2×, Farbwähler,
+  # Staffelwahl, Fernbedienung. Der Quelltext ist derselbe wie in der APK.
+  apps:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npm ci
+      - run: npm ci --prefix mobile
+      - run: npm ci --prefix preview
+      - name: Handy und TV bedienen
+        run: npm test --prefix preview
+
+  # Weboberfläche am Handy, am PC und in TV-Größe; dazu die Wiedergabe der Windows-App
+  # mit echtem mpv, echtem Server und mitten im Film gekappter Verbindung.
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg mpv
+      - run: npm ci
+      - run: npm ci --prefix server
+      - name: Windows-Wiedergabe am Server
+        run: npm run test:mpv
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build:web
+      - name: Player und Kanäle
+        run: npx playwright test --reporter=line
+      # Baut nebenbei `dist`, das der nächste Schritt ausliefert.
+      - name: Web-Player mit echtem Server und echten Dateien
+        run: npm run test:integration
+      - name: Konten und Update-Hinweis
+        env:
+          GHGFLIX_WEB_DIR: ${{ github.workspace }}/server/webapp
+        run: |
+          npx playwright test -c playwright.accounts.config.ts --reporter=line
+          npx playwright test -c playwright.updates.config.ts --reporter=line
