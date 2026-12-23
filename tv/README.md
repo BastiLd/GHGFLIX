@@ -1,19 +1,29 @@
 # GHGFlix TV ab Version 3.4
 
-Release 3.5.0: signierte Pakete und geprüfte Grenzen stehen in [RELEASE_3.5.0.md](../docs/RELEASE_3.5.0.md).
+Aktueller Stand und geprüfte Grenzen: [RELEASE_3.8.0.md](../docs/RELEASE_3.8.0.md).
+
+## Installieren und aktualisieren
+
+| Weg | Adresse |
+|---|---|
+| Am Fernseher in der App **Downloader** | `http://<server-ip>:8484/apk/tv` |
+| F-Droid | [Einrichtung](../docs/FDROID.md) |
+| USB-Stick | `GHGFlix-TV-….apk` aus den [Veröffentlichungen](https://github.com/BastiLd/GHGFLIX/releases/latest) |
+
+Das `/tv` am Ende ist wichtig: Unter `/apk` liegt die Handy-App, die am Fernseher in keinem Menü
+erscheint. Ab 3.8.0 (Server und App) meldet die App neue Fassungen selbst: roter Punkt an
+**Einstellungen**, dort **App aktualisieren**. Vorher nicht deinstallieren.
 
 Die TV-App ist jetzt ein eigenes Android-Produkt: `com.bastild.ghgflix.tv`,
-Querformat, Android-TV-Launcher mit Banner und eigenem Update-Runtime `tv-3`.
+Querformat, Android-TV-Launcher mit Banner und eigener Update-Laufzeit (`runtimeVersion` in `mobile/app.config.js`).
 Die Handy-App behält `com.bastild.ghgflix` und erhält keinen TV-Launcher.
 
 Lokaler Bau: im Ordner `../mobile` den Befehl `npm run build:tv` ausführen.
-Die Test-APK liegt anschließend unter `build/GHGFlix-TV-3.5.0-local.apk`.
+Die Test-APK liegt anschließend unter `build/GHGFlix-TV-<Version>-local.apk`.
 EAS-Bau: im selben Ordner `npx eas-cli build --platform android --profile tv`.
 Das Profil verwendet den Kanal `tv-preview`.
 
-Die neue TV-App wird zusätzlich zur bisherigen gemeinsamen App installiert.
-Der bisherige Server-Endpunkt `/apk` unterscheidet die Produkte noch nicht.
-Deshalb installiert die TV-App darüber keine automatischen APK-Updates.
+Die TV-App wird zusätzlich zur früheren gemeinsamen App installiert.
 Die lokalen APKs verwenden einen Testschlüssel; sie sind kein signiertes
 Produktionsrelease.
 

@@ -22,7 +22,7 @@ export function PlayerScrubber({ position, duration, onSeek, onDragging, onPrevi
   const tile = validSprite ? Math.max(0, Math.min(sprite.count-1, Math.floor(shown / sprite.interval))) : 0;
   return <View style={{ flex: 1, minWidth: 45 }}>
     {target != null && <View pointerEvents="none" style={{ position: "absolute", bottom: 40, width: previewW, left: Math.max(0, Math.min(width-previewW, width*ratio-previewW/2)), padding: 4, borderRadius: 8, backgroundColor: "#17171f", alignItems: "center" }}>
-      {validSprite && <View style={{ width: previewW, height: sprite.tileHeight*scale, overflow: "hidden" }}><Image source={{ uri: spriteUrl }} onError={() => setImageFailed(true)} style={{ position: "absolute", width: sprite.cols*previewW, height: sprite.rows*sprite.tileHeight*scale, left: -(tile%sprite.cols)*previewW, top: -Math.floor(tile/sprite.cols)*sprite.tileHeight*scale }}/></View>}
+      {validSprite && <View style={{ width: previewW, height: sprite.tileHeight*scale, overflow: "hidden" }}><Image source={{ uri: spriteUrl }} resizeMode="stretch" onError={() => setImageFailed(true)} style={{ position: "absolute", width: sprite.cols*previewW, height: sprite.rows*sprite.tileHeight*scale, left: -(tile%sprite.cols)*previewW, top: -Math.floor(tile/sprite.cols)*sprite.tileHeight*scale }}/></View>}
       <Text style={{ color: "white", fontWeight: "700", fontVariant: ["tabular-nums"], padding: 4 }}>{fmtZeit(shown)}</Text>
       {!validSprite && <Text style={{ color: "#bbb", fontSize: 10 }}>Keine Bildvorschau verfügbar</Text>}
     </View>}
@@ -36,7 +36,7 @@ export function PlayerScrubber({ position, duration, onSeek, onDragging, onPrevi
       onResponderMove={e => { if (drag.current) setTarget(timeAt(e)); }}
       onResponderRelease={e => finish(e, true)} onResponderTerminate={e => finish(e, false)} onResponderTerminationRequest={() => true}
       style={{ minHeight: 44, justifyContent: "center", touchAction: "none" }}>
-      <View pointerEvents="none" style={[st.balkenSpur, { flex: 0, width: "100%" }]}>
+      <View pointerEvents="none" style={st.balkenSpur}>
         <View style={[st.balkenVoll, { width: `${ratio*100}%` }]}/>
         <View style={[st.balkenGriff, { left: `${ratio*100}%`, transform: [{ scale: focused || target != null ? 1.35 : 1 }] }]}/>
       </View>

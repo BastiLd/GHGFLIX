@@ -5,10 +5,12 @@
  * beim Fokus-Kern an und zeichnet seine Markierung selbst. Am Handy
  * funktioniert weiterhin der Fingertipp; beides schließt sich nicht aus.
  */
-import React, { useCallback, useMemo, useRef } from "react";
-import { ActivityIndicator, FlatList, Image, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, FlatList, Image, RefreshControl, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { isRecentlyAdded } from "../../shared/movies.js";
+import { useAuffrischen } from "./ebenen.js";
 import { FKnopf, FokusReihe, FokusOverlay, useFokusElement, useFokusSystem } from "./fokus.js";
-import { C, M, gross, st } from "./stile.js";
+import { C, D, M, akzent, gross, st } from "./stile.js";
 import { qrErzeugen } from "./qr.js";
 import { Icon } from "./Icons.js";
 
@@ -42,6 +44,59 @@ export function Laden({ text }) {
       {!!text && <Text style={[st.gedaempft, { marginTop: 14 }]}>{text}</Text>}
     </View>
   );
+}
+
+/* ══ Seitengerüst ════════════════════════════════════════════════════════ */
+
+/** Nach unten ziehen lädt neu (nur Handy, nur auf den Hauptseiten). */
+export function useZiehen() {
+  const a = useAuffrischen();
+  if (!a || gross) return undefined;
+  return <RefreshControl refreshing={a.laeuft} onRefresh={a.starten} tintColor={C.red} colors={[C.red]} progressBackgroundColor={C.surface2} />;
+}
+
+/** Eine ScrollView, die dem Fokus-System ihre Bewegung meldet. */
+export function Seite({ children, ziehen, ...rest }) {
+  const sys = useFokusSystem();
+  return (
+    <ScrollView
+      ref={(r) => sys?.setzeScrollRef?.(r)}
+      style={{ flex: 1 }}
+      contentContainerStyle={{ paddingBottom: gross ? 70 : 44 }}
+      onLayout={(e) => sys?.merkeSichtHoehe?.(e.nativeEvent.layout.height)}
+      onScroll={(e) => sys?.merkeScrollY?.(e.nativeEvent.contentOffset.y)}
+      scrollEventThrottle={16}
+      showsVerticalScrollIndicator={false}
+      // Sonst schließt der erste Tipp bei offener Tastatur nur die Tastatur.
+      keyboardShouldPersistTaps="handled"
+      refreshControl={ziehen}
+      {...rest}
+    >
+      {children}
+    </ScrollView>
+  );
+}
+
+/** Laden fehlgeschlagen: sagen, was los ist, und einen Weg weiter anbieten.
+ *  Vorher drehte sich hier für immer der Ladekreis. */
+export function LadeFehler({ text, nochmal, zurueck }) {
+  return (
+    <View style={[st.center, { padding: M.rand, gap: 16 }]}>
+      <Text accessibilityRole="alert" style={[st.h2, { textAlign: "center" }]}>Das hat nicht geklappt</Text>
+      <Text style={[st.gedaempft, { textAlign: "center" }]}>{text}</Text>
+      <FokusReihe zeile={0}><View style={{ flexDirection: "row", gap: 10 }}>
+        <Knopf text="Erneut versuchen" symbol="⟳" haupt spalte={0} onPress={nochmal} />
+        {!!zurueck && <Knopf text="Zurück" symbol="←" spalte={1} onPress={zurueck} />}
+      </View></FokusReihe>
+    </View>
+  );
+}
+
+/** Beschreibung: gekürzt, am Handy per Tipp ganz lesbar. */
+export function Beschreibung({ text, zeilen = 3, style }) {
+  const [offen, setOffen] = useState(false);
+  if (!text) return null;
+  return <Text numberOfLines={offen ? undefined : zeilen} onPress={gross ? undefined : () => setOffen((o) => !o)} accessibilityHint={gross ? undefined : "Tippen zeigt den ganzen Text"} style={style}>{text}</Text>;
 }
 
 /* ══ Verlauf ohne Zusatzmodul ════════════════════════════════════════════
@@ -121,9 +176,21 @@ export function FFeld({ zeile, spalte, bereich, wert, aufWert, platzhalter, styl
 
 /* ══ Poster-Kachel ═══════════════════════════════════════════════════════ */
 
+/** Wiedergabestand der Filme, einmal für alle Kacheln: { film(x) → Zeile | null } */
+export const StandCtx = createContext(null);
+
+/** Häkchen für gesehene, Balken für angefangene Filme — wie auf den Karten im Web. */
+export function StandZeichen({ x }) {
+  const stand = useContext(StandCtx);
+  if (!stand || x._t !== "movie") return null;
+  const p = stand.film(x);
+  if (p?.watched) return <View accessibilityLabel="Gesehen" style={st.abzeichenGesehen}><Icon name="check" size={gross ? 15 : 13} /></View>;
+  const anteil = p?.duration > 0 ? Math.min(1, p.position / p.duration) : 0;
+  return anteil > 0.01 ? <View style={st.fortschrittBg}><View style={[st.fortschrittFg, { width: `${Math.round(anteil * 100)}%` }]} /></View> : null;
+}
+
 function PosterKachel({ x, img, onPress, onLang, spalte }) {
-  const jung = Date.now() - 14 * 24 * 3600 * 1000;
-  const neu = (x.added_at || 0) * 1000 > jung;
+  const neu = isRecentlyAdded(x.added_at);
   const note = Number(x.rating) || 0;
   return (
     <FKnopf
@@ -135,7 +202,7 @@ function PosterKachel({ x, img, onPress, onLang, spalte }) {
     >
       <View>
         {x.poster ? (
-          <Image source={{ uri: img(x.poster, "w500") }} style={st.poster} />
+          <Image source={{ uri: img(x.poster, "w342") }} style={st.poster} />
         ) : (
           <View style={[st.poster, st.center, { padding: 8 }]}>
             <Text numberOfLines={5} style={{ color: C.muted, fontSize: M.klein, textAlign: "center" }}>
@@ -143,16 +210,17 @@ function PosterKachel({ x, img, onPress, onLang, spalte }) {
             </Text>
           </View>
         )}
-        {neu && (
+        {neu && D.badges && (
           <View style={st.abzeichenNeu}>
             <Text style={st.abzeichenText}>NEU</Text>
           </View>
         )}
-        {note > 0 && (
+        {note > 0 && D.badges && (
           <View style={st.abzeichenNote}>
             <Text style={st.abzeichenText}>★ {note.toFixed(1)}</Text>
           </View>
         )}
+        <StandZeichen x={x} />
       </View>
       <Text numberOfLines={2} style={st.kachelTitel}>{x.title}</Text>
       <Text numberOfLines={1} style={st.kachelUnter}>
@@ -332,11 +400,22 @@ export function DialogListe({ eintraege, aktiv, aufWahl }) {
   const ref = useRef(null);
   const positionen = useRef(new Map());
   const { height } = useWindowDimensions();
+  /* Fernbedienung: beim aktuellen Eintrag beginnen. Sonst lag die Auswahl auf dem „✕",
+     und wer gewohnt OK drückte, schloss das Menü wieder. */
+  const sys = useFokusSystem();
+  useEffect(() => {
+    const start = Math.max(0, eintraege.findIndex((e) => e.wert === aktiv));
+    const t = setTimeout(() => sys?.kern.setzen(`liste:${start}`), 0);
+    return () => clearTimeout(t);
+    // Nur beim Öffnen, nicht bei jeder Änderung der Liste.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <ScrollView ref={ref} style={{ maxHeight: height * .57 }} contentContainerStyle={{ gap: 6, padding: 3 }}>
       {eintraege.map((e, i) => (
         <FKnopf
           key={e.wert ?? i}
+          id={`liste:${i}`}
           bereich="dialog"
           zeile={i}
           spalte={0}
@@ -346,11 +425,14 @@ export function DialogListe({ eintraege, aktiv, aufWahl }) {
           style={[
             st.knopf,
             { justifyContent: "space-between", backgroundColor: C.surface },
-            aktiv === e.wert && { backgroundColor: "#e5091426", borderColor: "#e5091459" },
+            aktiv === e.wert && { backgroundColor: akzent(0.15), borderColor: akzent(0.35) },
           ]}
           fokusStil={st.fokus}
         >
-          <Text style={[st.knopfText, { flex: 1 }]}>{e.text}</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={st.knopfText}>{e.text}</Text>
+            {!!e.zusatz && <Text style={[st.gedaempft, { fontSize: M.klein, marginTop: 2 }]}>{e.zusatz}</Text>}
+          </View>
           {aktiv === e.wert && <Icon name="check" color={C.red} />}
         </FKnopf>
       ))}

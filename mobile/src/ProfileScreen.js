@@ -1,5 +1,5 @@
-import React,{useEffect,useState} from 'react';
-import {Image,ScrollView,Text,View} from 'react-native';
+import React,{useEffect,useRef,useState} from 'react';
+import {BackHandler,Image,ScrollView,Text,View} from 'react-native';
 import {FKnopf,FokusReihe} from './fokus.js';
 import {FFeld,Knopf,Laden,QrBild} from './bausteine.js';
 import {C,M,istTV,st} from './stile.js';
@@ -28,10 +28,15 @@ export function ProfilSeite({api,base='',account,activeProfile,aufWahl,aufZuruec
     if(!result.base64)throw Error('Dieses Bild konnte nicht verarbeitet werden.');
     const data='data:image/jpeg;base64,'+result.base64;if(data.length>180000)throw Error('Bitte ein kleineres Bild wählen.');setAvatar(data);
   });
+  /* Android-Zurück verlässt nur das offene Formular. Vorher landete man auf der
+     Startseite, und bei der PIN-Eingabe unter „Wer schaut?" schloss sich die App. */
+  const formular=unlock?()=>setUnlock(null):accountEdit?()=>setAccountEdit(false):deleting?()=>setDeleting(false):edit?()=>setEdit(null):null;
+  const zurueckRef=useRef(null);zurueckRef.current=formular;
+  useEffect(()=>{if(!formular)return;const ab=BackHandler.addEventListener('hardwareBackPress',()=>{zurueckRef.current?.();return true;});return()=>ab.remove();},[!!formular]);
   if(!liste&&!fehler)return <Laden/>;
   return <ScrollView style={{flex:1,backgroundColor:C.bg}} contentContainerStyle={{padding:M.rand,paddingTop:28}} keyboardShouldPersistTaps="handled"><View style={{maxWidth:850,gap:14}}>
     <Text style={st.h1}>{unlock?'Profil öffnen':accountEdit?claim?'Serverbesitzer werden':'Account-Passwort ändern':edit?edit.id?'Profil bearbeiten':'Neues Profil':activeProfile?'Account & Profile':'Wer schaut?'}</Text><Text style={st.gedaempft}>{account?.email||'Deine Profile, Bilder und Wiedergabestände'}</Text>
-    {!!fehler&&<Text accessibilityRole="alert" style={{color:C.red}}>{fehler}</Text>}
+    {!!fehler&&<Text accessibilityRole="alert" style={{color:C.redHell}}>{fehler}</Text>}
     {unlock?<>
       <Text style={st.h2}>{unlock.name}</Text><FokusReihe zeile={0}><FFeld spalte={0} accessibilityLabel={unlock.has_pin?'Profil-PIN':'Account-Passwort'} wert={unlock.has_pin?pin:password} aufWert={unlock.has_pin?setPin:setPassword} platzhalter={unlock.has_pin?'Sechsstellige Profil-PIN':'Account-Passwort'} secureTextEntry keyboardType={unlock.has_pin?'number-pad':'default'} maxLength={unlock.has_pin?6:128}/></FokusReihe>
       <FokusReihe zeile={1}><View style={{flexDirection:'row',gap:12}}><Knopf spalte={0} text={busy?'Bitte warten …':'Profil öffnen'} haupt onPress={()=>run(async()=>{const selected=await api('/api/accounts/select-profile',{method:'POST',body:{id:unlock.id,...(unlock.has_pin?{pin}:{password})}});setUnlock(null);await aufWahl(selected);})}/><Knopf spalte={1} text="Zurück" onPress={()=>setUnlock(null)}/></View></FokusReihe>

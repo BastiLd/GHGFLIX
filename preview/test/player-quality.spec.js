@@ -38,6 +38,7 @@ test("native subtitle editor accepts custom colors and sizes and keeps them afte
   await page.getByRole("button",{name:"Untertitel: Sprache 01",exact:true}).click();
   await page.getByText("Darstellung",{exact:true}).click();
   for(const [label,value] of [["Schriftgröße (%)","137"],["Schriftfarbe","#12c4ab"],["Hintergrundfarbe","#421367"]]){
+    if(value.startsWith("#"))await page.getByRole("button",{name:new RegExp(`^${label}: `)}).click();
     const field=page.getByRole("textbox",{name:label,exact:true});await field.fill(value);await field.press("Tab");await expect(field).toHaveValue(value);
   }
   await page.screenshot({path:"evidence/mobile-custom-subtitles.png"});
@@ -49,5 +50,5 @@ test("native subtitle editor accepts custom colors and sizes and keeps them afte
   await page.getByRole("button",{name:"Sprache & Untertitel",exact:true}).click();
   await page.getByText("Darstellung",{exact:true}).click();
   await expect(page.getByRole("textbox",{name:"Schriftgröße (%)",exact:true})).toHaveValue("137");
-  await expect(page.getByRole("textbox",{name:"Schriftfarbe",exact:true})).toHaveValue("#12c4ab");
+  await expect(page.getByRole("button",{name:/^Schriftfarbe: #12c4ab/})).toBeVisible();
 });

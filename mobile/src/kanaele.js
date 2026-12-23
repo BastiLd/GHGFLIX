@@ -41,8 +41,13 @@ export function KanaeleSeite({ api, onChange, serverId }) {
   const currentRoute = useRef(route);
   currentRoute.current = route;
   const lock = useRef(false);
+  /* Scrollposition je Ebene: Nach einem geöffneten Beitrag geht es dort weiter, wo
+     man war. Vorher sprang die Liste jedes Mal an den Anfang. */
+  const scrollRef = useRef(null), offsets = useRef([0]), restore = useRef(null);
+  const depth = history.length - 1;
   const back = useCallback(() => {
     if (history.length <= 1) return false;
+    restore.current = offsets.current[history.length - 2] || null;
     setHistory((h) => h.slice(0, -1)); setError(""); setNotice(""); return true;
   }, [history.length]);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
@@ -60,10 +65,15 @@ export function KanaeleSeite({ api, onChange, serverId }) {
       .catch((e) => { if (!cancelled) setError(e.message); });
     return () => { cancelled = true; };
   }, [api, revision]);
+  const shown = useRef("");
   useEffect(() => {
     if (route.kind !== "posts") return;
     let cancelled = false;
-    setLoading(true); setError(""); setItems([]);
+    // Nur bei anderer Auswahl leeren. „Weitere laden" und die Rückkehr von einem
+    // Beitrag behalten die Liste, sonst fällt der Bildschirm kurz in sich zusammen.
+    const selection = JSON.stringify([route.all, route.groupId, route.feedId, query, format, tab]);
+    if (shown.current !== selection) { shown.current = selection; setItems([]); }
+    setLoading(true); setError("");
     kanalAufruf(api, "feed_items", {
       ...(route.all ? {} : { gruppeId: route.groupId }), feedId: route.feedId,
       format: format || null, search: query, unreadOnly: tab === "unread", savedOnly: tab === "saved", limit,
@@ -73,7 +83,7 @@ export function KanaeleSeite({ api, onChange, serverId }) {
     return () => { cancelled = true; };
   }, [api, route, query, format, tab, limit, revision]);
 
-  const open = (next) => { setError(""); setNotice(""); setHistory((h) => [...h, next]); };
+  const open = (next) => { restore.current = null; offsets.current.length = depth + 1; setError(""); setNotice(""); setHistory((h) => [...h, next]); };
   const run = async (fn, success) => {
     if (lock.current) return;
     lock.current = true; setBusy(true); setError(""); setNotice("");
@@ -99,8 +109,16 @@ export function KanaeleSeite({ api, onChange, serverId }) {
     disabled={busy} onPress={fn} {...options} />;
   const posts = (target) => { setSearch(""); setQuery(""); setFormat(""); setTab(""); setLimit(40); open({ kind: "posts", ...target }); };
 
-  return <ScrollView key={route.kind + (route.feedId ?? route.groupId ?? "")} ref={(r) => sys?.setzeScrollRef?.(r)}
+  return <ScrollView key={route.kind + (route.feedId ?? route.groupId ?? "")} ref={(r) => { scrollRef.current = r; sys?.setzeScrollRef?.(r); }}
     style={{ flex: 1 }} contentContainerStyle={{ padding: M.rand, paddingBottom: 60, gap: 12 }}
+    keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
+    onScroll={(e) => { const y = e.nativeEvent.contentOffset.y; if (restore.current == null) offsets.current[depth] = y; sys?.merkeScrollY?.(y); }}
+    onContentSizeChange={(_w, h) => {
+      const y = restore.current;
+      if (istTV || y == null || h < y) return; // am Fernseher führt die Auswahl zurück
+      restore.current = null; offsets.current[depth] = y;
+      scrollRef.current?.scrollTo?.({ y, animated: false });
+    }}
     onLayout={(e) => sys?.merkeSichtHoehe?.(e.nativeEvent.layout.height)}>
     <Text style={st.h1}>{route.kind === "groups" ? "Kanäle" : route.kind === "posts" ? channel?.titel ?? group?.name ?? (route.all ? "Alle Beiträge" : "Ohne Gruppe") : route.kind === "post" ? route.item.titel : ({ formatFilter: "Format wählen", tabFilter: "Beiträge anzeigen", postFormat: "Format festlegen", groupEdit: "Gruppe bearbeiten", feedEdit: "Kanal bearbeiten", subscribe: "Kanal abonnieren", channels: "Kanäle in dieser Gruppe" }[route.kind] ?? "Kanäle")}</Text>
     {history.length > 1 && action("Zurück", back, { disabled: false })}
@@ -129,12 +147,12 @@ export function KanaeleSeite({ api, onChange, serverId }) {
         {action("Kanäle dieser Gruppe", () => open({ kind: "channels", groupId: route.groupId, all: route.all }))}
         {route.groupId && action("Gruppe bearbeiten", () => open({ kind: "groupEdit", groupId: route.groupId }))}
       </>}
-      {loading && <Text style={st.gedaempft}>Beiträge werden geladen …</Text>}
+      {loading && !items.length && <Text style={st.gedaempft}>Beiträge werden geladen …</Text>}
       {!loading && !error && !items.length && <Text style={st.gedaempft}>Keine passenden Beiträge.</Text>}
       {items.map((b) => action(`${b.titel} · ${b.feedTitel}${b.gelesen ? "" : " · Neu"}${b.gemerkt ? " · Gemerkt" : ""}`, () => open({ kind: "post", item: b }), {
         id: b.id, children: b.bild ? <Image source={{ uri: b.bild }} style={{ width: 80, height: 45, borderRadius: 6 }} /> : null,
       }))}
-      {items.length >= limit && limit < 400 && action("Weitere Beiträge laden", () => setLimit((v) => Math.min(400, v + 40)))}
+      {items.length >= limit && limit < 400 && action(loading ? "Weitere Beiträge werden geladen …" : "Weitere Beiträge laden", () => setLimit((v) => Math.min(400, v + 40)), { id: "mehr", disabled: busy || loading })}
       {items.length === 400 && <Text style={st.gedaempft}>400 Beiträge angezeigt. Mit Suche oder Format weiter eingrenzen.</Text>}
     </>}
 
@@ -166,7 +184,7 @@ export function KanaeleSeite({ api, onChange, serverId }) {
       setHistory((h) => [...h.slice(0, -2), { kind: "post", item: { ...route.item, formatOverride: id } }]);
     })))}
     {["groupEdit", "feedEdit", "subscribe"].includes(route.kind) && <KanalEditor key={route.kind + (route.feedId ?? route.groupId ?? "")} route={route}
-      group={group} feed={channel} groups={groups} startRow={row} busy={busy} run={run} call={call} back={back} onRemoved={() => setHistory([{ kind: "groups" }])} />}
+      group={group} feed={channel} groups={groups} startRow={row} busy={busy} run={run} call={call} back={back} onRemoved={() => { offsets.current = [0]; setHistory([{ kind: "groups" }]); }} />}
   </ScrollView>;
 }
 

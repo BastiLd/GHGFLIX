@@ -1,6 +1,9 @@
 import React from "react";
 import { Image } from "react-native";
-import daten from "./icon-daten.js";
+import grund from "./icon-daten.js";
+import neu from "./icon-daten-neu.js";
+
+const daten = { ...grund, ...neu };
 
 const alias = { "▶": "play", "⏸": "pause", "⏪": "rewind", "⏩": "forward", "⏭": "next", "🔊": "audio", "💬": "subtitles", "←": "back", "✓": "check", "♡": "heart", "♥": "heart", "▾": "down", "★": "star", "▣": "library", "↺": "rewind", "⬇": "download", "⟳": "refresh", "👤": "user" };
 

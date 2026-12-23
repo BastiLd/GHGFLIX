@@ -4,9 +4,14 @@ plugins {
 }
 
 group = 'com.bastild.ghgflix'
-version = '1.0.0'
+version = '1.1.0'
 
 android {
   namespace 'expo.modules.ghgflixplayerdevice'
-  defaultConfig { versionCode 1; versionName '1.0.0' }
+  defaultConfig { versionCode 2; versionName '1.1.0' }
+}
+
+dependencies {
+  // ReactFontManager: Geräteschriften für die Untertitel anmelden
+  implementation 'com.facebook.react:react-android'
 }

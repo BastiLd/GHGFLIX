@@ -13,6 +13,8 @@ export default defineConfig({
       if (id.endsWith("/player.js")) {
         code = 'import * as PreviewVideo from "/src/video.jsx";\n' + code.replace('require("expo-video")', "PreviewVideo");
       }
+      // require() gibt es im Browser nicht. Ohne diesen Ersatz wüsste die App hier nie, ob sie im Mobilfunknetz ist.
+      if (id.endsWith("/leitung.js")) code = 'import * as PreviewNetwork from "/src/network.js";\n' + code.replace('require("expo-network")', "PreviewNetwork");
       return transformWithEsbuild(code, id, { loader: "jsx", jsx: "automatic" });
     },
   }],

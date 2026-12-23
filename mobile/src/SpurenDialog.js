@@ -2,10 +2,10 @@ import React, { useEffect, useRef, useState } from "react";
 import { ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { FKnopf, FokusOverlay, useFokusSystem } from "./fokus.js";
 import { Icon } from "./Icons.js";
-import { C, gross, st } from "./stile.js";
+import { C, akzent, gross, st } from "./stile.js";
 
 /** Schmale TV-Seitenfläche mit Audio-/Untertitel-Reitern; Touch als Bottom Sheet. */
-export function SpurenDialog({ audio, untertitel, ton, ut, aufTon, aufUt, aufSchliessen, aufDarstellung, aufMerken, status }) {
+export function SpurenDialog({ audio, untertitel, ton, ut, aufTon, aufUt, aufSchliessen, aufDarstellung, aufMerken, status, geltung = "Auswahl für diesen Titel" }) {
   const { height, width } = useWindowDimensions();
   const breit = !gross && width >= 700;
   const [tab, setTab] = useState("audio");
@@ -19,11 +19,11 @@ export function SpurenDialog({ audio, untertitel, ton, ut, aufTon, aufUt, aufSch
     <View style={{ width: "100%", maxWidth: gross ? 400 : breit ? 720 : 440, maxHeight: "100%", backgroundColor: "#16181f", borderColor: "#363943", borderWidth: 1, borderRadius: 8, padding: gross ? 18 : 16 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 10 }}>
         <View style={{ flex: 1 }}><Text style={{ color: "white", fontWeight: "800", fontSize: gross ? 19 : 18 }}>Sprache & Untertitel</Text>
-          <Text style={{ color: "#adb2c2", fontSize: 12, marginTop: 6 }}>Auswahl für diesen Titel</Text></View>
+          <Text style={{ color: "#adb2c2", fontSize: 12, marginTop: 6 }}>{geltung}</Text></View>
         <FKnopf id="spuren:fertig" accessibilityLabel="Fertig" bereich="dialog" zeile={-2} spalte={1} onPress={aufSchliessen} style={[st.rundKnopf, { minWidth: 36, height: 36 }]} fokusStil={st.fokus}><Icon name="close" /></FKnopf>
       </View>
       {!breit && <View style={{ flexDirection: "row", gap: 8, marginBottom: 12 }}>
-        {[["audio", "Audio", "audio"], ["sub", "Untertitel", "subtitles"]].map(([id, text, icon], i) => <FKnopf key={id} accessibilityLabel={text} bereich="dialog" zeile={0} spalte={i} onPress={() => setTab(id)} style={{ flex: 1, minHeight: 38, borderRadius: 8, borderWidth: 2, borderColor: tab === id ? "#ff4050" : "transparent", backgroundColor: tab === id ? "#e5091424" : C.surface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7 }} fokusStil={st.fokus}><Icon name={icon} size={20} /><Text style={{ color: "white", fontWeight: "700", fontSize: 15 }}>{text}</Text></FKnopf>)}
+        {[["audio", "Audio", "audio"], ["sub", "Untertitel", "subtitles"]].map(([id, text, icon], i) => <FKnopf key={id} accessibilityLabel={text} bereich="dialog" zeile={0} spalte={i} onPress={() => setTab(id)} style={{ flex: 1, minHeight: 38, borderRadius: 8, borderWidth: 2, borderColor: tab === id ? C.red : "transparent", backgroundColor: tab === id ? akzent(0.14) : C.surface, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7 }} fokusStil={st.fokus}><Icon name={icon} size={20} /><Text style={{ color: "white", fontWeight: "700", fontSize: 15 }}>{text}</Text></FKnopf>)}
       </View>}
       <View style={{ flexDirection: breit ? "row" : "column", gap: 16, flexShrink: 1 }}>
         {(breit || tab === "audio") && <View style={{ flex: breit ? 1 : undefined, minWidth: 0, flexShrink: 1 }}>
@@ -41,7 +41,7 @@ export function SpurenDialog({ audio, untertitel, ton, ut, aufTon, aufUt, aufSch
       {!!status && <Text accessibilityRole="alert" style={{ color: "#ffca85", fontSize: 12, marginTop: 10 }}>{status}</Text>}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 12, paddingTop: 10, borderTopColor: "#343741", borderTopWidth: 1 }}>
         <FKnopf id="spuren:darstellung" bereich="dialog" zeile={100} spalte={0} onPress={aufDarstellung} style={[st.knopf, { flex: 1, minWidth: 120, paddingHorizontal: 10 }]} fokusStil={st.fokus}><Icon name="text" size={20} /><Text style={{ color: "white", fontWeight: "600", fontSize: 12 }}>Darstellung</Text></FKnopf>
-        <FKnopf bereich="dialog" zeile={100} spalte={1} onPress={() => { aufMerken(); setGemerkt(true); }} style={[st.knopf, { flex: 1, minWidth: 140, paddingHorizontal: 10 }]} fokusStil={st.fokus}><Icon name="check" size={20} /><Text style={{ color: "white", fontWeight: "600", fontSize: 12 }}>{gemerkt ? "Standard gespeichert" : "Als Standard merken"}</Text></FKnopf>
+        <FKnopf bereich="dialog" zeile={100} spalte={1} onPress={() => { aufMerken(); setGemerkt(true); }} style={[st.knopf, { flex: 1, minWidth: 140, paddingHorizontal: 10 }]} fokusStil={st.fokus}><Icon name="check" size={20} /><Text style={{ color: "white", fontWeight: "600", fontSize: 12 }}>{gemerkt ? "Standard gespeichert" : "Für alle Titel merken"}</Text></FKnopf>
       </View>
       <Text style={{ color: "#9ca3b6", marginTop: 10, fontSize: 11 }}>{gemerkt ? "Für weitere Titel auf diesem Gerät gespeichert." : gross ? "← → Audio / Untertitel   ·   OK wählen   ·   Zurück schließen" : "Audio und Untertitel lassen sich getrennt auswählen."}</Text>
     </View>
@@ -57,12 +57,20 @@ function SpurListe({ liste, art, aktiv, aufWahl, hoehe, spalte, nachbar, start, 
   const ref = useRef(null), positionen = useRef(new Map());
   const sys = useFokusSystem();
   const waehlbar = liste.filter((s) => art === "audio" || (s.text && !s.bild));
-  // Erst im gemounteten Portal fokussieren; vorher existieren die Zeilen noch nicht.
+  /* Erst im gemounteten Portal fokussieren; vorher existieren die Zeilen noch nicht.
+     Wer das Menü öffnet, bevor der Film geladen ist, bekommt die Spuren erst später:
+     Dann rückt die Auswahl vom „Fertig"-Kreuz nach — aber nur, wenn sie dort noch liegt.
+     Vorher blieb sie dort, und ein gewohntes OK schloss das Menü wieder. */
+  const da = waehlbar.length > 0, leer = useRef(false);
   useEffect(() => {
-    if (!start || !waehlbar.length) return;
-    const t = setTimeout(() => sys?.kern.setzen(`spur:${art}:${aktiv || waehlbar[0].id}`), 0);
+    if (!start) return;
+    if (!da) { leer.current = true; return; }
+    const t = setTimeout(() => {
+      if (leer.current && sys?.kern.aktiv !== "spuren:fertig") return;
+      sys?.kern.setzen(`spur:${art}:${aktiv || waehlbar[0].id}`);
+    }, 0);
     return () => clearTimeout(t);
-  }, [art]);
+  }, [art, da]);
   return <ScrollView ref={ref} style={{ maxHeight: hoehe }} contentContainerStyle={{ gap: 4, padding: 3 }}>
     {liste.map((spur, i) => {
       const an = spur.id === aktiv;
@@ -77,7 +85,7 @@ function SpurListe({ liste, art, aktiv, aufWahl, hoehe, spalte, nachbar, start, 
         }}
         onPress={() => aufWahl(spur.id)} onLayout={(e) => positionen.current.set(spur.id, e.nativeEvent.layout.y)}
         onFokus={() => ref.current?.scrollTo({ y: Math.max(0, (positionen.current.get(spur.id) || 0) - 55), animated: true })}
-        style={{ minHeight: 44, padding: 8, borderWidth: 2, borderColor: an ? "#b83446" : "transparent", borderRadius: 8, flexDirection: "row", gap: 12, alignItems: "center", backgroundColor: an ? "#4d202a" : "#22252e", opacity: unbrauchbar ? .55 : 1 }} fokusStil={{ borderColor: "white", backgroundColor: "#3c4355" }}>
+        style={{ minHeight: 44, padding: 8, borderWidth: 2, borderColor: an ? akzent(0.7) : "transparent", borderRadius: 8, flexDirection: "row", gap: 12, alignItems: "center", backgroundColor: an ? akzent(0.28) : "#22252e", opacity: unbrauchbar ? .55 : 1 }} fokusStil={{ borderColor: "white", backgroundColor: "#3c4355" }}>
         <View style={{ width: 22 }}>{an && <Icon name="check" size={22} />}</View>
         <View style={{ flex: 1 }}><Text style={{ color: "white", fontWeight: an ? "700" : "500", fontSize: 14 }}>{name}</Text>
           {(zusatz.length > 0 || unbrauchbar) && <Text style={{ color: "#b7bed0", marginTop: 3, fontSize: 11 }}>{unbrauchbar ? "Bild-Untertitel · auf diesem Player nicht unterstützt" : zusatz.join(" · ")}</Text>}

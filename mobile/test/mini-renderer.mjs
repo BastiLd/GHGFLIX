@@ -187,6 +187,10 @@ export function baueUmgebung(basis) {
       default: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} },
     },
     "expo-status-bar": { StatusBar: durchreicher("StatusBar") },
+    "react-native-safe-area-context": {
+      SafeAreaProvider: durchreicher("SafeAreaProvider"), SafeAreaView: durchreicher("SafeAreaView"), initialWindowMetrics: null,
+      useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+    },
     "expo-keep-awake": { useKeepAwake: () => {} },
     "expo-video": { VideoView: durchreicher("VideoView"), useVideoPlayer: () => ({ addListener: () => ({ remove() {} }) }) },
   };
@@ -227,9 +231,10 @@ export function baueUmgebung(basis) {
       const roh = name.startsWith(".") ? path.resolve(path.dirname(elt || basis), name) : name;
       const kand = [roh, roh + ".js"];
       const treffer = kand.find((k) => { try { return fs.statSync(k).isFile(); } catch { return false; } });
-      if (treffer && !treffer.includes("node_modules") && !treffer.endsWith(".cjs")) {
+      if (treffer && !treffer.includes("node_modules") && !treffer.endsWith(".cjs") && !treffer.endsWith(".json")) {
         return echt.call(this, uebersetze(treffer), parent, isMain);
       }
+      if (treffer?.endsWith(".json")) return echt.call(this, treffer, parent, isMain);
       return echt.call(this, name, parent, isMain);
     }
     return rn;

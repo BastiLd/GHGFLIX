@@ -1,9 +1,11 @@
 import React from "react";
 import { Image, Text, View, useWindowDimensions } from "react-native";
 import { FKnopf } from "../../mobile/src/fokus.js";
-import { C } from "../../mobile/src/stile.js";
+import { C, akzent } from "../../mobile/src/stile.js";
+import { Wortmarke } from "../../mobile/src/Wortmarke.js";
 import { NAV } from "../../mobile/src/seitenleiste.js";
 import { Icon } from "../../mobile/src/Icons.js";
+import { useUpdateStand } from "../../mobile/src/app-update.js";
 
 /** Feste Schiene: Beim Fokuswechsel verschiebt sich die Mediathek nicht. */
 export function TVShell({ seite, aufSeite, zahlen, profilName, profilAvatar, child = false, children }) {
@@ -11,18 +13,20 @@ export function TVShell({ seite, aufSeite, zahlen, profilName, profilAvatar, chi
   // Navigationspunkte samt Profil ohne Scrollen erreichbar bleiben.
   const { height } = useWindowDimensions();
   const s = Math.min(1, Math.max(.6, height / 720));
+  const neueFassung = !!useUpdateStand().fassung?.neuer;
   return (
     <View style={{ flex: 1, flexDirection: "row", backgroundColor: C.bg, padding: 18 * s, gap: 16 * s }}>
       <View style={{ width: 88 * s, paddingVertical: 8 * s }}>
-        <Text style={{ color: C.red, fontSize: 19 * s, fontWeight: "900", textAlign: "center", marginBottom: 3 }}>GHGFlix</Text>
+        <View style={{ marginBottom: 3 }}><Wortmarke groesse={19 * s} mitte /></View>
         <Text style={{ color: C.muted, fontSize: 10, letterSpacing: 4, textAlign: "center", marginBottom: 18 * s }}>TV</Text>
         {NAV.filter(n=>!child||!["channels","settings"].includes(n.id)).map((n, i) => (
           <FKnopf key={n.id} id={`nav:${n.id}`} bereich="nav" zeile={i} spalte={0}
             accessibilityLabel={n.text} onPress={() => aufSeite(n.id)}
-            style={{ height: 54 * s, borderWidth: 2, borderColor: "transparent", borderRadius: 8, marginBottom: 5 * s, justifyContent: "center", alignItems: "center", backgroundColor: seite === n.id ? "#e5091422" : "transparent" }}
+            style={{ height: 54 * s, borderWidth: 2, borderColor: "transparent", borderRadius: 8, marginBottom: 5 * s, justifyContent: "center", alignItems: "center", backgroundColor: seite === n.id ? akzent(0.13) : "transparent" }}
             fokusStil={{ borderColor: C.weiss, backgroundColor: C.surface2 }}>
-            <Icon name={n.symbol} size={22 * s} color={seite === n.id ? "#ff5263" : C.text} style={{ marginBottom: 3 * s }} />
-            <Text numberOfLines={1} style={{ color: seite === n.id ? "#ff8090" : "#c0c2d0", fontSize: Math.max(10, 11 * s), fontWeight: "600" }}>{n.text}{n.id === "channels" && zahlen?.channels ? ` (${Math.min(99, zahlen.channels)})` : ""}</Text>
+            <Icon name={n.symbol} size={22 * s} color={seite === n.id ? C.redHell : C.text} style={{ marginBottom: 3 * s }} />
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: seite === n.id ? C.redHell : "#c0c2d0", fontSize: Math.max(10, 11 * s), fontWeight: "600", letterSpacing: n.text.length > 11 ? -0.4 : 0 }}>{n.text}{n.id === "channels" && zahlen?.channels ? ` (${Math.min(99, zahlen.channels)})` : ""}</Text>
+            {n.id === "settings" && neueFassung && <View accessibilityLabel="Neue Fassung verfügbar" style={{ position: "absolute", top: 5 * s, right: 24 * s, width: 9 * s, height: 9 * s, borderRadius: 5, backgroundColor: C.red }} />}
           </FKnopf>
         ))}
         <View style={{ flex: 1 }} />

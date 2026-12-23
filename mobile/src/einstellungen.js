@@ -15,6 +15,11 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { istTVProdukt } from "./produkt.js";
 import { legacySubtitle, normalizeGestures, normalizeSubtitle } from "../../shared/player-settings.js";
+import { normalizeQuality } from "../../shared/quality.js";
+import { normalizeDesign } from "../../shared/design.js";
+import { rememberSeason } from "../../shared/seasons.js";
+import { findTrack, rememberTracks, sameLanguage } from "../../shared/tracks.js";
+import { setzeDesign } from "./stile.js";
 
 const SCHLUESSEL = "ghgflix.einstellungen";
 
@@ -25,7 +30,15 @@ export const STANDARD = {
   sprungZurueck: 10,
   tempo: 1,
   autoNaechste: true,          // nächste Folge von selbst starten
-  autoNaechsteAb: 0.95,        // ab welchem Anteil als „fertig“ gilt
+  /* Sekunden VOR dem Ende. Früher stand hier „ab 95 %“: Bei 45 Minuten fehlten
+     damit gut zwei Minuten — jede Folge wirkte abgeschnitten. Standard ist jetzt
+     das echte Ende; wer den Abspann nicht mag, stellt es bewusst ein. */
+  naechsteVorher: 0,
+  introAutomatisch: false,     // bekanntes Intro ohne Nachfrage überspringen
+  /* Videoqualität, getrennt nach Verbindung: "auto" oder eine feste Stufe */
+  qualitaet: "auto",
+  qualitaetMobil: "auto",
+  querformat: false,           // Handy: Video im Querformat öffnen (merkt sich der Player)
   fortsetzenAb: 30,            // erst ab dieser Position wieder aufnehmen
   bildmodus: "contain",        // contain | cover | fill
   tonSprache: "",              // bevorzugte Tonspur-Sprache, "" = automatisch
@@ -42,7 +55,13 @@ export const STANDARD = {
 
   /* ── Oberfläche ──────────────────────────────────────────────────── */
   leisteAus: 5,                // Sekunden bis die Bedienleiste verschwindet
-  updatePruefen: true,         // beim Start nach neuer App-Fassung sehen
+  updatePruefen: true,         // nach neuer App-Fassung sehen (app-update.js)
+  design: null,                // siehe shared/design.js
+};
+
+const QUALITAET = {
+  werte: ["auto", "original", "high", "medium", "low", "mini", "minimal"],
+  anzeige: (v) => ({ auto: "Automatisch", original: "Original", high: "1080p", medium: "720p", low: "480p", mini: "360p", minimal: "240p" }[v]),
 };
 
 /** Auswahlmöglichkeiten und Beschreibungen für die Einstellungsseite. */
@@ -50,6 +69,10 @@ export const FELDER = [
   {
     gruppe: "Wiedergabe",
     eintraege: [
+      { name: "qualitaet", titel: istTVProdukt ? "Videoqualität" : "Videoqualität im WLAN", ...QUALITAET,
+        hinweis: "„Automatisch“ misst die Verbindung und passt sich beim Schauen an. Umschalten geht auch direkt im Player." },
+      { name: "qualitaetMobil", titel: "Videoqualität mit mobilen Daten", ...QUALITAET,
+        hinweis: "480p braucht etwa 1 GB pro Stunde, 240p rund 200 MB." },
       { name: "sprungZurueck", titel: "Sprung zurück", einheit: "Sek",
         werte: [5, 10, 15, 30], hinweis: "Wie weit die Taste ⏪ zurückspringt." },
       { name: "sprungVor", titel: "Sprung vor", einheit: "Sek",
@@ -59,11 +82,17 @@ export const FELDER = [
         hinweis: "Gilt ab der nächsten Wiedergabe." },
       { name: "autoNaechste", titel: "Nächste Folge automatisch",
         werte: [true, false], anzeige: (v) => (v ? "An" : "Aus"),
-        hinweis: "Startet die Folgefolge, sobald eine zu Ende ist." },
+        hinweis: "Startet die nächste Folge, sobald eine ganz zu Ende ist. Vorher erscheint eine Karte zum Abbrechen." },
+      { name: "naechsteVorher", titel: "Abspann überspringen",
+        werte: [0, 15, 30, 60, 90], anzeige: (v) => (v === 0 ? "Nein" : `Letzte ${v} Sek`),
+        hinweis: "Startet die nächste Folge schon so viel früher. Bei „Nein“ läuft jede Folge ganz zu Ende." },
+      { name: "introAutomatisch", titel: "Intro automatisch überspringen",
+        werte: [true, false], anzeige: (v) => (v ? "An" : "Aus"),
+        hinweis: "Nur bei Folgen mit bekanntem Intro. Sonst erscheint ein Knopf „Intro überspringen“." },
       { name: "bildmodus", titel: "Bildanpassung",
         werte: ["contain", "cover", "fill"],
-        anzeige: (v) => ({ contain: "Einpassen (nichts abschneiden)", cover: "Füllen (Ränder abschneiden)", fill: "Verzerren" }[v]),
-        hinweis: "„Füllen“ beseitigt schwarze Balken, schneidet dafür oben und unten etwas ab." },
+        anzeige: (v) => ({ contain: "Einpassen", cover: "Füllen", fill: "Verzerren" }[v]),
+        hinweis: "„Einpassen“ zeigt das ganze Bild. „Füllen“ beseitigt schwarze Balken, schneidet dafür etwas ab." },
       { name: "fortsetzenAb", titel: "Fortsetzen ab", einheit: "Sek",
         werte: [10, 30, 60, 120],
         hinweis: "Erst ab dieser Position wird beim nächsten Mal fortgesetzt." },
@@ -113,37 +142,70 @@ export const FELDER = [
         hinweis: "Wie lange die Knöpfe sichtbar bleiben, wenn nichts gedrückt wird." },
       { name: "updatePruefen", titel: "Nach Updates sehen",
         werte: [true, false], anzeige: (v) => (v ? "An" : "Aus"),
-        hinweis: "Prüft beim Start, ob auf dem Server eine neuere Fassung liegt." },
+        hinweis: "Fragt deinen Server und GitHub höchstens alle sechs Stunden nach einer neueren Fassung." },
     ],
   },
-].map((gruppe) => ({ ...gruppe, eintraege: gruppe.eintraege.filter((e) => !istTVProdukt || e.name !== "updatePruefen") }));
+].map((gruppe) => ({ ...gruppe, eintraege: gruppe.eintraege.filter((e) => !istTVProdukt || e.name !== "qualitaetMobil") }));
 
 /* ── Laden und Speichern ────────────────────────────────────────────────── */
 
 let zwischenspeicher = null;
 
+/** Alles Gespeicherte prüfen: Eine kaputte Einstellung darf nie die App lahmlegen. */
+function pruefen(roh) {
+  const e = { ...STANDARD, ...(roh && typeof roh === "object" ? roh : {}) };
+  delete e.autoNaechsteAb; // alte 95-%-Regel, siehe naechsteVorher
+  e.subtitleStyle = roh?.subtitleStyle ? normalizeSubtitle(roh.subtitleStyle) : legacySubtitle(e);
+  e.gestures = normalizeGestures(e.gestures);
+  e.design = normalizeDesign(e.design);
+  e.qualitaet = normalizeQuality(e.qualitaet);
+  e.qualitaetMobil = normalizeQuality(e.qualitaetMobil);
+  return e;
+}
+
 export async function laden() {
   if (zwischenspeicher) return zwischenspeicher;
-  try {
-    const roh = await AsyncStorage.getItem(SCHLUESSEL);
-    zwischenspeicher = roh ? { ...STANDARD, ...JSON.parse(roh) } : { ...STANDARD };
-  } catch {
-    zwischenspeicher = { ...STANDARD };
-  }
-  zwischenspeicher.subtitleStyle = legacySubtitle(zwischenspeicher);
-  zwischenspeicher.gestures = normalizeGestures(zwischenspeicher.gestures);
+  let roh = null;
+  try { roh = JSON.parse((await AsyncStorage.getItem(SCHLUESSEL)) || "null"); } catch { /* leer oder unlesbar */ }
+  zwischenspeicher = pruefen(roh);
+  setzeDesign(zwischenspeicher.design);
   return zwischenspeicher;
 }
 
 export async function sichern(neu) {
-  zwischenspeicher = { ...STANDARD, ...neu };
-  zwischenspeicher.subtitleStyle = normalizeSubtitle(neu.subtitleStyle || legacySubtitle(neu));
-  zwischenspeicher.gestures = normalizeGestures(neu.gestures);
+  zwischenspeicher = pruefen(neu);
+  setzeDesign(zwischenspeicher.design);
   try {
     await AsyncStorage.setItem(SCHLUESSEL, JSON.stringify(zwischenspeicher));
   } catch { /* voller Speicher — dann gilt es wenigstens für diese Sitzung */ }
   return zwischenspeicher;
 }
+
+/* ── Zuletzt gewählte Staffel je Serie ──────────────────────────────────────
+   Pro Server und Profil, damit sich Familienmitglieder nicht in die Quere kommen. */
+const staffelSchluessel = (server, profil) => `ghgflix.staffeln.${server || "server"}.${profil || 0}`;
+export async function staffelLaden(server, profil, serie) {
+  try { return JSON.parse((await AsyncStorage.getItem(staffelSchluessel(server, profil))) || "{}")[String(serie)] ?? null; } catch { return null; }
+}
+export async function staffelMerken(server, profil, serie, staffel) {
+  const k = staffelSchluessel(server, profil);
+  try { await AsyncStorage.setItem(k, JSON.stringify(rememberSeason(JSON.parse((await AsyncStorage.getItem(k)) || "{}"), serie, staffel, Date.now()))); } catch { /* nicht schlimm */ }
+}
+
+/* ── Ton, Untertitel, Tempo und Bild je Serie ───────────────────────────────
+   Was man in einer Folge umstellt, gilt auch für die nächsten. Tempo und Bild nur, bis
+   die App beendet wird: Dafür gibt es dauerhafte Vorgaben in den Einstellungen. */
+const spurenSchluessel = (server, profil) => `ghgflix.spuren.${server || "server"}.${profil || 0}`;
+export async function spurwahlLaden(server, profil, titel) {
+  try { return JSON.parse((await AsyncStorage.getItem(spurenSchluessel(server, profil))) || "{}")[titel] ?? {}; } catch { return {}; }
+}
+export async function spurwahlMerken(server, profil, titel, teil) {
+  const k = spurenSchluessel(server, profil);
+  try { await AsyncStorage.setItem(k, JSON.stringify(rememberTracks(JSON.parse((await AsyncStorage.getItem(k)) || "{}"), titel, teil, Date.now()))); } catch { /* nicht schlimm */ }
+}
+const bisZumBeenden = new Map();
+export const sitzungswahl = (titel) => bisZumBeenden.get(titel) ?? {};
+export const sitzungswahlMerken = (titel, teil) => { bisZumBeenden.set(titel, { ...bisZumBeenden.get(titel), ...teil }); };
 
 /** Der zuletzt geladene Stand, ohne Warten (für den Player). */
 export const jetzt = () => zwischenspeicher || STANDARD;
@@ -157,8 +219,10 @@ export const jetzt = () => zwischenspeicher || STANDARD;
  * Das entspricht dem, was Plex und Jellyfin tun, und trifft in der Praxis
  * fast immer das Richtige.
  */
-export function waehleTon(spuren, wunschSprache) {
+export function waehleTon(spuren, wunschSprache, gemerkt) {
   if (!spuren?.length) return null;
+  const wieZuletzt = findTrack(spuren, gemerkt); // in dieser Serie schon einmal gewählt
+  if (wieZuletzt) return wieZuletzt;
   if (wunschSprache) {
     const t = spuren.find((s) => passtSprache(s.sprache, wunschSprache));
     if (t) return t;
@@ -172,10 +236,12 @@ export function waehleTon(spuren, wunschSprache) {
  * Bild-Untertitel (PGS/VOBSUB) werden übersprungen — sie enthalten keinen
  * Text und ließen sich nur durch Einbrennen anzeigen.
  */
-export function waehleUntertitel(spuren, wunschSprache, an) {
-  if (!an || !spuren?.length) return null;
+export function waehleUntertitel(spuren, wunschSprache, an, gemerkt) {
+  if (!spuren?.length) return null;
   const brauchbar = spuren.filter((s) => s.text && !s.bild);
-  if (!brauchbar.length) return null;
+  const wieZuletzt = findTrack(brauchbar, gemerkt); // null = in dieser Serie ausgeschaltet
+  if (wieZuletzt !== undefined) return wieZuletzt;
+  if (!an || !brauchbar.length) return null;
   if (wunschSprache) {
     const genau = brauchbar.find((s) => passtSprache(s.sprache, wunschSprache) && !s.erzwungen);
     if (genau) return genau;
@@ -187,22 +253,4 @@ export function waehleUntertitel(spuren, wunschSprache, an) {
 }
 
 /** "ger" und "de" und "deu" meinen dasselbe. */
-export function passtSprache(a, b) {
-  if (!a || !b) return false;
-  const norm = (x) => {
-    const s = String(x).toLowerCase().trim();
-    const gleich = {
-      de: "ger", deu: "ger", ger: "ger",
-      en: "eng", eng: "eng",
-      fr: "fre", fra: "fre", fre: "fre",
-      es: "spa", spa: "spa",
-      it: "ita", ita: "ita",
-      nl: "nld", dut: "nld", ned: "nld", nld: "nld",
-      pt: "por", por: "por",
-      ru: "rus", rus: "rus",
-      ja: "jpn", jpn: "jpn",
-    };
-    return gleich[s] || s;
-  };
-  return norm(a) === norm(b);
-}
+export const passtSprache = sameLanguage;

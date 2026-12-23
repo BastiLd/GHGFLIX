@@ -133,9 +133,10 @@ Module._load = function (name, parent, isMain) {
     const treffer = kandidaten.find((k) => {
       try { return fs.statSync(k).isFile(); } catch { return false; }
     });
-    if (treffer && !treffer.includes("node_modules") && !treffer.endsWith(".cjs")) {
+    if (treffer && !treffer.includes("node_modules") && !treffer.endsWith(".cjs") && !treffer.endsWith(".json")) {
       return echt.call(this, uebersetze(treffer), parent, isMain);
     }
+    if (treffer?.endsWith(".json")) return echt.call(this, treffer, parent, isMain);
     return echt.call(this, name, parent, isMain);
   }
   console.log("   (Attrappe ergänzt für: " + name + ")");
@@ -149,7 +150,8 @@ const dateien = [
   "src/fokus-kern.js", "src/stile.js", "src/qr.js", "src/untertitel.js",
   "src/einstellungen.js", "src/update.js", "src/fokus.js", "src/bausteine.js",
   "src/netzsuche.js", "src/seitenleiste.js", "src/seiten.js",
-  "src/player.js", "src/verbindung.js", "src/kanaele.js", "src/kanaele-api.js", "App.js",
+  "src/player.js", "src/verbindung.js", "src/kanaele.js", "src/kanaele-api.js",
+  "src/verbindungsdaten.js", "src/raster.js", "src/ebenen.js", "src/SuchSeite.js", "src/KartenMenue.js", "src/app-update.js", "App.js",
 ];
 
 for (const d of dateien) {
@@ -177,7 +179,15 @@ console.log("\n── Erwartete Exporte vorhanden ──────────
     "src/einstellungen.js": ["STANDARD", "FELDER", "laden", "sichern", "jetzt", "waehleTon", "waehleUntertitel", "passtSprache"],
     "src/update.js": ["vergleicheVersion", "pruefeUpdate", "starteUpdate"],
     "src/seitenleiste.js": ["Seitenleiste", "Unterleiste", "NAV"],
-    "src/seiten.js": ["StartSeite", "RasterSeite", "SuchSeite", "SerienSeite", "FilmSeite", "ProfilSeite", "EinstellungenSeite"],
+    "src/seiten.js": ["StartSeite", "RasterSeite", "SerienSeite", "FilmSeite", "ProfilSeite", "EinstellungenSeite"],
+    "src/SuchSeite.js": ["SuchSeite", "sucheTitel"],
+    "src/raster.js": ["RasterKachel", "RasterZeile", "inZeilen", "kachelBreite", "spaltenZahl", "useBreite"],
+    "src/ebenen.js": ["Ebene", "useSichtbar", "useWiederSichtbar", "AuffrischenCtx", "useAuffrischen"],
+    "src/KartenMenue.js": ["KartenMenue"],
+    "src/app-update.js": ["UpdateHinweis", "UpdateKarte", "updateInstallieren", "updateSuchen", "useUpdateStand"],
+    "src/verbindungsdaten.js": ["adressen", "istAngemeldet", "ladeConn", "nachVerbinden", "sichereConn"],
+    "src/OfflineScreen.js": ["OfflineScreen"],
+    "src/DesignEinstellungen.js": ["DesignEinstellungen"],
     "src/player.js": ["PlayerScreen"],
     "src/kanaele.js": ["KanaeleSeite"],
     "src/verbindung.js": ["VerbindungsScreen"],

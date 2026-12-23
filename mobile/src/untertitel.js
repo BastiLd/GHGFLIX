@@ -15,11 +15,9 @@
  * am Fernseher aus drei Metern Entfernung den Unterschied macht.
  *
  * ZUR SUCHE
- * Ein Film hat schnell 1500 Untertitel. Bei zwei Bildaktualisierungen pro
- * Sekunde alle durchzugehen wäre Verschwendung, deshalb wird binär gesucht
- * (halbieren statt durchlaufen) und die zuletzt gefundene Stelle gemerkt —
- * beim Abspielen ist der nächste Treffer fast immer derselbe oder der
- * direkt folgende.
+ * Ein Film hat schnell 1500 Untertitel. Bei vier Zeitangaben pro Sekunde alle
+ * durchzugehen wäre Verschwendung, deshalb wird binär gesucht (halbieren
+ * statt durchlaufen).
  */
 
 /** "00:01:02.500" oder "01:02.500" -> Sekunden */
@@ -99,54 +97,72 @@ function saeubern(t) {
 }
 
 /**
- * Sucher, der sich die letzte Fundstelle merkt.
+ * Was steht zu einem Zeitpunkt im Bild?
  *
- * @param {{von:number,bis:number,text:string}[]} stuecke
+ * Oft sind das mehrere Einträge auf einmal: Zwei Personen reden durcheinander, oder
+ * während des Dialogs wird ein Schild übersetzt. Bisher erschien nur der zuletzt
+ * begonnene — die andere Zeile verschwand mitten im Satz.
+ *
+ * @param {{von:number,bis:number,text:string}[]} stuecke nach Startzeit sortiert
  */
 export function erzeugeSucher(stuecke) {
-  let letzter = 0;
+  // Spätestes Ende aller Einträge bis hierher: So weiß die Suche, wie weit sie
+  // zurückgehen muss, ohne den ganzen Film durchzusehen.
+  let spaetestes = 0;
+  const endeBis = stuecke.map((s) => (spaetestes = Math.max(spaetestes, s.bis)));
 
   /** @returns {string|null} der Text zum Zeitpunkt, oder null */
   function beiZeit(t, versatz = 0) {
     const zeit = t - versatz;
-    if (!stuecke.length) return null;
-
-    // Zuerst dort nachsehen, wo zuletzt etwas war — beim Abspielen ist das
-    // fast immer richtig und spart die Suche.
-    for (let k = letzter; k < Math.min(letzter + 3, stuecke.length); k++) {
-      const s = stuecke[k];
-      if (zeit >= s.von && zeit < s.bis) { letzter = k; return s.text; }
-      if (zeit < s.von) break;
-    }
-
-    // Sonst halbierend suchen: das letzte Stück finden, das vor `zeit` beginnt
+    // Halbierend suchen: das letzte Stück finden, das vor `zeit` beginnt
     let links = 0, rechts = stuecke.length - 1, treffer = -1;
     while (links <= rechts) {
       const mitte = (links + rechts) >> 1;
       if (stuecke[mitte].von <= zeit) { treffer = mitte; links = mitte + 1; }
       else rechts = mitte - 1;
     }
-    if (treffer < 0) return null;
-    letzter = treffer;
-    const s = stuecke[treffer];
-    return zeit < s.bis ? s.text : null;
+    const texte = [];
+    for (let k = treffer; k >= 0 && endeBis[k] > zeit; k--) {
+      if (stuecke[k].bis > zeit && !texte.includes(stuecke[k].text)) texte.unshift(stuecke[k].text);
+    }
+    // Aufwendig gestaltete Anime-Untertitel legen Dutzende Schilder übereinander.
+    return texte.length ? texte.slice(-4).join("\n") : null;
   }
 
   return { beiZeit, anzahl: stuecke.length };
 }
 
-/** Untertitel vom Server holen und aufbereiten. */
-export async function untertitelHolen(url) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 65000);
-  try {
-    const res = await fetch(url, { signal: controller.signal });
-    if (!res.ok) return null;
-    const roh = await res.text();
+const FEHLT = "Untertitel konnten nicht geladen werden. Bitte eine andere Spur wählen oder erneut versuchen.";
+
+/**
+ * Untertitel vom Server holen und aufbereiten. Bei großen Dateien braucht er dafür
+ * Minuten; er meldet dann 202, und die App fragt wieder nach (`melden` sagt Bescheid).
+ * @throws mit einem Text, den der Player anzeigen kann
+ */
+export async function untertitelHolen(url, { signal, melden } = {}) {
+  for (const ende = Date.now() + 15 * 60000; ;) {
+    const controller = new AbortController(), weiter = () => controller.abort();
+    const timeout = setTimeout(weiter, 65000);
+    signal?.addEventListener?.("abort", weiter);
+    let res, roh;
+    try {
+      res = await fetch(`${url}&warten=1`, { signal: controller.signal });
+      roh = await res.text();
+    } catch { throw new Error(FEHLT); }
+    finally { clearTimeout(timeout); signal?.removeEventListener?.("abort", weiter); }
+    if (res.status === 202 && Date.now() < ende) {
+      melden?.("Untertitel werden vorbereitet …");
+      await new Promise((r) => setTimeout(r, (Number(res.headers?.get?.("Retry-After")) || 4) * 1000));
+      if (signal?.aborted) throw new Error(FEHLT);
+      continue;
+    }
+    if (!res.ok || res.status === 202) {
+      let grund = null;
+      try { grund = JSON.parse(roh).error; } catch { /* keine Auskunft */ }
+      throw new Error(grund ? `Untertitel: ${grund}` : FEHLT);
+    }
     const stuecke = vttLesen(roh);
-    if (!stuecke.length) return null;
+    if (!stuecke.length) throw new Error("Diese Untertitelspur enthält keinen Text.");
     return erzeugeSucher(stuecke);
-  } catch {
-    return null;
-  } finally { clearTimeout(timeout); }
+  }
 }

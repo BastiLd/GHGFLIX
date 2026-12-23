@@ -1,49 +1,16 @@
-import React, { useRef, useState } from "react";
-import Module from "node:module";
+import React, { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { FokusProvider } from "../src/fokus.js";
 import { folgenNach, folgenVor } from "../src/folgen.js";
+import { draw as zeichnen, flush, info, players } from "./player-geruest.jsx";
 
-const originalLoad = Module._load;
-let players = [], api, PlayerScreen;
-function makePlayer() {
-  const listeners = new Map();
-  let position = 0;
-  const p = {
-    playing: false, status: "idle", duration: 90, source: null, loaded: false,
-    addListener(name, fn) { const set = listeners.get(name) ?? new Set(); set.add(fn); listeners.set(name, set); return { remove: () => set.delete(fn) }; },
-    emit(name, data) { for (const fn of [...(listeners.get(name) ?? [])]) fn(data); },
-    replace: vi.fn((source) => { p.source = source; p.loaded = false; p.status = "loading"; p.emit("statusChange", { status: "loading" }); }),
-    play: vi.fn(() => { p.playing = true; p.emit("playingChange", { isPlaying: true }); }),
-    pause: vi.fn(() => { p.playing = false; p.emit("playingChange", { isPlaying: false }); }),
-    ready() { p.loaded = true; p.status = "readyToPlay"; p.emit("sourceLoad", { videoSource: p.source, duration: 90 }); p.emit("statusChange", { status: "readyToPlay" }); },
-    time(t) { position = t; p.emit("timeUpdate", { currentTime: t }); },
-    get currentTime() { return position; },
-    set currentTime(t) { if (p.loaded) position = t; },
-  };
-  players.push(p); return p;
-}
-Module._load = function (name, ...args) {
-  if (name === "expo-video") return {
-    VideoView: () => <div>Video</div>,
-    useVideoPlayer: () => { const ref = useRef(null); if (!ref.current) ref.current = makePlayer(); return ref.current; },
-  };
-  if (name === "expo-keep-awake") return { useKeepAwake() {} };
-  return originalLoad.call(this, name, ...args);
-};
-({ PlayerScreen } = await import("../src/player.js"));
-Module._load = originalLoad;
-
-const info = (id = 1, direct = true) => ({ duration: 90, direct, directUrl: `/video/${id}.mp4`, transcodeUrl: `/transcode/${id}`, spuren: {} });
+let api;
 beforeEach(() => {
-  players = []; vi.useFakeTimers();
+  players.length = 0; vi.useFakeTimers();
   api = vi.fn(async (url, options) => options?.method === "POST" ? {} : url === "/api/progress" ? [] : info(Number(url.split("/").at(-1))));
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
-const props = { base: "http://fixture", conn: { profile: 7 }, type: "episode", id: 1, title: "Serie", pop() {}, push() {} };
-const draw = (extra = {}) => <FokusProvider><PlayerScreen {...props} api={api} {...extra} /></FokusProvider>;
-const flush = (fn) => act(async () => { fn?.(); });
+const draw = (extra = {}) => zeichnen({ api, ...extra });
 
 it("starts successive episodes with fresh players and never marks a manual skip watched", async () => {
   function Journey() {
@@ -165,6 +132,8 @@ it("serializes async source replacement, skips superseded seeks, and preserves p
   expect(screen.getByText("1:00")).toBeTruthy();
   expect(p.replaceAsync).toHaveBeenCalledTimes(1);
   await flush(() => finish());
+  // Drei Tastendrücke kurz hintereinander: Der Server beginnt nur EINE weitere Umwandlung.
+  await flush(() => vi.advanceTimersByTime(350));
   expect(p.replaceAsync).toHaveBeenCalledTimes(2);
   expect(p.source).toContain("t=60");
   act(() => p.ready()); await flush(() => finish());

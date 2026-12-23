@@ -2,6 +2,9 @@ import { test, expect } from "@playwright/test";
 const selected = (p) => p.getByTestId("tv-focus");
 async function key(p, k, times = 1) { for (let i = 0; i < times; i++) { await p.keyboard.press(k); await p.waitForTimeout(140); } }
 async function ready(p, device) { await p.goto(`/app.html?device=${device}`); await expect(p.getByText("Weiterschauen", { exact: true })).toBeVisible(); }
+/** Vom Menü links in die Seite. Direkt nach dem Laden sind die Knöpfe zwar zu sehen, aber
+ *  noch nicht angemeldet; ein Druck in diesem Augenblick geht ins Leere. */
+async function enter(p) { await expect(async () => { await key(p, "ArrowRight"); await expect(selected(p)).toContainText("Ansehen", { timeout: 300 }); }).toPass(); }
 async function visibleFocus(p) {
   await expect(selected(p)).toHaveCount(1);
   await expect.poll(async () => { const b = await selected(p).boundingBox(); const v = p.viewportSize(); return b && b.x >= 0 && b.y >= 0 && b.x + b.width <= v.width + 2 && b.y + b.height <= v.height + 2; }).toBeTruthy();
@@ -10,7 +13,7 @@ test("TV: Fernbedienung erreicht lange Reihen, Details und den bisherigen Platz"
   await page.setViewportSize({ width: 1280, height: 720 });
   const errors = []; page.on("pageerror", (e) => errors.push(e.message));
   await ready(page, "tv");
-  await key(page, "ArrowRight"); await expect(selected(page)).toContainText("Ansehen");
+  await enter(page);
   await key(page, "ArrowDown", 2); await visibleFocus(page);
   await key(page, "ArrowRight", 14); await visibleFocus(page);
   const title = await selected(page).textContent();
@@ -107,7 +110,8 @@ test("Videofehler endet mit Wiederholen und spielt danach wieder", async ({ page
   await ready(page, "mobile");
   await page.route("**/sample.mp4*", (route) => route.abort());
   await page.getByText("Ansehen", { exact: true }).click();
-  await expect(page.getByText("Wiedergabe nicht verfügbar", { exact: true })).toBeVisible();
+  // Erst nach drei stillen Versuchen mit Pausen dazwischen gibt der Player auf.
+  await expect(page.getByText("Wiedergabe nicht verfügbar", { exact: true })).toBeVisible({ timeout: 15000 });
   await page.screenshot({ path: "evidence/mobile-player-error.png" });
   await page.unroute("**/sample.mp4*");
   await page.getByRole("button", { name: "Erneut versuchen", exact: true }).click();
@@ -119,7 +123,8 @@ test("TV-Videofehler bleibt mit OK auf Wiederholen bedienbar", async ({ page }) 
   await ready(page, "tv");
   await page.route("**/sample.mp4*", (route) => route.abort());
   await key(page, "ArrowRight"); await key(page, "Enter");
-  await expect(page.getByText("Wiedergabe nicht verfügbar", { exact: true })).toBeVisible();
+  // Erst nach drei stillen Versuchen mit Pausen dazwischen gibt der Player auf.
+  await expect(page.getByText("Wiedergabe nicht verfügbar", { exact: true })).toBeVisible({ timeout: 15000 });
   await expect(selected(page)).toHaveText("Erneut versuchen");
   await page.screenshot({ path: "evidence/tv-player-error.png" });
   await page.unroute("**/sample.mp4*");
@@ -129,7 +134,7 @@ test("TV-Videofehler bleibt mit OK auf Wiederholen bedienbar", async ({ page }) 
 
 test("TV: lange Spurliste scrollt die ausgewählte Sprache sichtbar ins Bild", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
-  await ready(page, "tv"); await key(page, "ArrowRight"); await key(page, "Enter");
+  await ready(page, "tv"); await enter(page); await key(page, "Enter");
   await page.getByRole("button", { name: "Sprache & Untertitel", exact: true }).click();
   // Wait for the portal's asynchronous initial focus before sending remote input.
   await expect(selected(page)).toHaveAttribute("aria-label", /^Audio:/);
@@ -170,7 +175,7 @@ test("Handy: Sprachmenü, Untertitel, Darstellung, Standard und Schließen", asy
   await page.getByRole("button", { name: "Untertitel", exact: true }).click();
   await page.getByRole("button", { name: "Untertitel: Sprache 01", exact: true }).click();
   await expect(page.getByRole("button", { name: "Untertitel: Sprache 01, ausgewählt", exact: true })).toBeVisible();
-  await page.getByText("Als Standard merken", { exact: true }).click();
+  await page.getByText("Für alle Titel merken", { exact: true }).click();
   await expect(page.getByText("Für weitere Titel auf diesem Gerät gespeichert.")).toBeVisible();
   await page.screenshot({ path: "evidence/mobile-language.png" });
   await page.getByText("Darstellung", { exact: true }).click();
@@ -187,7 +192,7 @@ test("TV: Sprachmenü passt bei 960x540, kein Untertitel bleibt erklärt", async
   await page.setViewportSize({ width: 960, height: 540 });
   await page.goto("/app.html?device=tv&tracks=none");
   await expect(page.getByText("Weiterschauen", { exact: true })).toBeVisible();
-  await key(page, "ArrowRight"); await key(page, "Enter");
+  await enter(page); await key(page, "Enter");
   await page.getByRole("button", { name: "Sprache & Untertitel", exact: true }).click();
   await expect(selected(page)).toHaveAccessibleName('Audio: Deutsch, ausgewählt');
   await key(page, "ArrowRight"); await visibleFocus(page);
@@ -201,7 +206,7 @@ test("Handy quer: Sprachmenü und Darstellung bleiben im sichtbaren Bereich", as
   await page.setViewportSize({ width: 844, height: 390 }); await ready(page, "mobile");
   await page.getByText("Ansehen", { exact: true }).click();
   await page.getByRole("button", { name: "Sprache & Untertitel", exact: true }).click();
-  for (const name of ["Fertig", "Darstellung", "Als Standard merken"]) {
+  for (const name of ["Fertig", "Darstellung", "Für alle Titel merken"]) {
     const b = await page.getByRole("button", { name, exact: true }).boundingBox();
     expect(b.y).toBeGreaterThanOrEqual(0); expect(b.y + b.height).toBeLessThanOrEqual(390);
   }

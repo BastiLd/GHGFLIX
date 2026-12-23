@@ -75,6 +75,15 @@ console.log("\n── Was wird wann angezeigt? ───────────
   pruefe("nach dem letzten Block: nichts", s.beiZeit(99) === null);
 }
 
+console.log("\n── Mehrere Einträge gleichzeitig ───────────────────────────");
+{
+  const s = erzeugeSucher(vttLesen("WEBVTT\n\n00:01.000 --> 00:20.000\nSCHILD\n\n00:02.000 --> 00:04.000\nErster\n\n00:03.000 --> 00:05.000\nZweiter\n\n00:03.000 --> 00:05.000\nZweiter\n"));
+  pruefe("langes Schild und Dialog stehen beide da", s.beiZeit(2.5) === "SCHILD\nErster");
+  pruefe("Reihenfolge wie im Film, Doppeltes nur einmal", s.beiZeit(3.5) === "SCHILD\nErster\nZweiter");
+  pruefe("das Schild bleibt nach dem Dialog stehen", s.beiZeit(10) === "SCHILD");
+  pruefe("danach ist alles weg", s.beiZeit(20) === null);
+}
+
 console.log("\n── Springen im Film (vor und zurück) ───────────────────────");
 {
   const s = erzeugeSucher(stuecke);

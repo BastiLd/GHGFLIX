@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from "react";
-import { Platform, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { FKnopf, FokusReihe } from "./fokus.js";
 import { FFeld } from "./bausteine.js";
-import { gross, st } from "./stile.js";
+import { C, gross, st } from "./stile.js";
+import { FarbWaehler } from "./FarbWaehler.js";
+import { SchriftWaehler } from "./SchriftWaehler.js";
+import { useSchrift } from "./schriften.js";
 import { SUBTITLE_DEFAULTS, SUBTITLE_FIELDS, GESTURE_FIELDS, rgba } from "../../shared/player-settings.js";
 
 export function SubtitleText({ text, value, baseSize = 18 }) {
   const s = value;
-  const fontFamily = s.fontFamily === "mono" ? (Platform.OS === "ios" ? "Menlo" : "monospace") : s.fontFamily === "serif" ? (Platform.OS === "ios" ? "Georgia" : "serif") : undefined;
+  const fontFamily = useSchrift(s.fontFamily);
   const textStyle = { fontSize: baseSize * s.sizePercent / 100, lineHeight: baseSize * 1.4 * s.sizePercent / 100,
     fontFamily, fontWeight: s.bold ? "700" : "400", textAlign: "center", paddingHorizontal: 10, paddingVertical: 3 };
   const outline = s.edgeStyle === "outline" && s.edgeWidth > 0;
@@ -21,18 +24,16 @@ function ValueField({ field: f, value, onChange, row, area }) {
   useEffect(() => setDraft(String(value)), [value]);
   const commit = () => {
     const n = Number(draft.replace(",", "."));
-    const valid = f.type === "color" ? /^#[0-9a-f]{6}$/i.test(draft) : draft.trim() !== "" && Number.isFinite(n) && n >= f.min && n <= f.max;
-    if (valid) { onChange(f.type === "color" ? draft : n); setError(""); }
-    else { setDraft(String(value)); setError(f.type === "color" ? "Bitte #RRGGBB eingeben." : `Bitte einen Wert von ${f.min} bis ${f.max} eingeben.`); }
+    if (draft.trim() !== "" && Number.isFinite(n) && n >= f.min && n <= f.max) { onChange(n); setError(""); }
+    else { setDraft(String(value)); setError(`Bitte einen Wert von ${f.min} bis ${f.max} eingeben.`); }
   };
   return <FokusReihe zeile={row}>
     <View style={{ marginVertical: 7 }}>
       <Text style={[st.fliess, { marginBottom: 5 }]}>{f.label}</Text>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        {f.type === "number" && <FKnopf bereich={area} spalte={0} accessibilityLabel={`${f.label} verringern`} onPress={() => onChange(Math.max(f.min, +(value - f.step).toFixed(2)))} style={[st.knopf, { minWidth: 44, minHeight: 44 }]} fokusStil={st.fokus}><Text style={st.knopfText}>−</Text></FKnopf>}
-        {f.type === "color" && <View style={{ width: 28, height: 28, borderRadius: 5, borderWidth: 1, borderColor: "#fff", backgroundColor: value }} />}
-        <FFeld bereich={area} spalte={1} wert={draft} aufWert={v => { setDraft(v); setError(""); }} accessibilityLabel={f.label} autoCapitalize="none" autoCorrect={false} keyboardType={f.type === "number" ? "numbers-and-punctuation" : "default"} onBlur={commit} style={{ flex: 1, minWidth: 80 }}/>
-        <FKnopf bereich={area} spalte={2} accessibilityLabel={f.type === "number" ? `${f.label} erhöhen` : `${f.label} übernehmen`} onPress={() => f.type === "number" ? onChange(Math.min(f.max, +(value + f.step).toFixed(2))) : commit()} style={[st.knopf, { minWidth: 44, minHeight: 44 }]} fokusStil={st.fokus}><Text style={st.knopfText}>{f.type === "number" ? "+" : "OK"}</Text></FKnopf>
+        <FKnopf bereich={area} spalte={0} accessibilityLabel={`${f.label} verringern`} onPress={() => onChange(Math.max(f.min, +(value - f.step).toFixed(2)))} style={[st.knopf, { minWidth: 44, minHeight: 44 }]} fokusStil={st.fokus}><Text style={st.knopfText}>−</Text></FKnopf>
+        <FFeld bereich={area} spalte={1} wert={draft} aufWert={v => { setDraft(v); setError(""); }} accessibilityLabel={f.label} autoCapitalize="none" autoCorrect={false} keyboardType="numbers-and-punctuation" onBlur={commit} style={{ flex: 1, minWidth: 80 }}/>
+        <FKnopf bereich={area} spalte={2} accessibilityLabel={`${f.label} erhöhen`} onPress={() => onChange(Math.min(f.max, +(value + f.step).toFixed(2)))} style={[st.knopf, { minWidth: 44, minHeight: 44 }]} fokusStil={st.fokus}><Text style={st.knopfText}>+</Text></FKnopf>
       </View>
       {!!error && <Text accessibilityRole="alert" style={{ color: "#ffca85" }}>{error}</Text>}
     </View>
@@ -43,14 +44,22 @@ export function NativePreferenceFields({ fields, values, onChange, area = "dialo
     const value = values[f.key], row = startRow + index;
     if (f.type === "choice" || f.type === "boolean") {
       const choices = f.type === "boolean" ? [[true,"An"],[false,"Aus"]] : f.choices;
-      return <FokusReihe key={f.key} zeile={row}><FKnopf bereich={area} spalte={0} accessibilityLabel={f.label} onPress={() => { const i = choices.findIndex(([v]) => v === value); onChange({ [f.key]: choices[(i + 1) % choices.length][0] }); }} style={[st.knopf, { marginVertical: 5, minHeight: 48, flexDirection: "row", justifyContent: "space-between", gap: 12 }]} fokusStil={st.fokus}><Text style={[st.knopfText, { flex: 1 }]}>{f.label}</Text><Text style={{ color: "#ff6871", fontWeight: "700" }}>{choices.find(([v]) => v === value)?.[1]}</Text></FKnopf></FokusReihe>;
+      return <FokusReihe key={f.key} zeile={row}><FKnopf bereich={area} spalte={0} accessibilityLabel={f.label} onPress={() => { const i = choices.findIndex(([v]) => v === value); onChange({ [f.key]: choices[(i + 1) % choices.length][0] }); }} style={[st.knopf, { marginVertical: 5, minHeight: 48, flexDirection: "row", justifyContent: "space-between", gap: 12 }]} fokusStil={st.fokus}><Text style={[st.knopfText, { flex: 1 }]}>{f.label}</Text><Text style={{ color: C.redHell, fontWeight: "700" }}>{choices.find(([v]) => v === value)?.[1]}</Text></FKnopf></FokusReihe>;
     }
-    return <ValueField key={f.key} field={f} value={value} row={row} area={area} onChange={v => onChange({ [f.key]: v })}/>;
+    const setze = v => onChange({ [f.key]: v });
+    if (f.type === "color") return <FarbWaehler key={f.key} label={f.label} wert={value} aufWert={setze} bereich={area} zeile={row}/>;
+    if (f.type === "font") return <SchriftWaehler key={f.key} feld={f} wert={value} aufWert={setze} bereich={area} zeile={row}/>;
+    return <ValueField key={f.key} field={f} value={value} row={row} area={area} onChange={setze}/>;
   });
 }
-export function NativeSubtitleEditor({ value, onChange, area = "dialog", startRow = 1 }) {
+/** Vorschau. Im Player steht sie fest über der Liste, damit sie beim Einstellen
+ *  der Farben weiter unten sichtbar bleibt. */
+export function SubtitlePreview({ value }) {
+  return <View style={{ alignItems: "center", backgroundColor: "#303b4a", borderRadius: 12, padding: 14, marginBottom: 12 }}><SubtitleText value={value} baseSize={gross ? 24 : 18} text={"So sehen deine Untertitel aus.\nAuch über zwei Zeilen."}/></View>;
+}
+export function NativeSubtitleEditor({ value, onChange, area = "dialog", startRow = 1, preview = true }) {
   return <>
-    <View style={{ alignItems: "center", backgroundColor: "#303b4a", borderRadius: 12, padding: 18, marginBottom: 14 }}><SubtitleText value={value} baseSize={gross ? 24 : 18} text={"So sehen deine Untertitel aus.\nAuch über zwei Zeilen."}/></View>
+    {preview && <SubtitlePreview value={value}/>}
     <NativePreferenceFields fields={SUBTITLE_FIELDS} values={value} onChange={onChange} area={area} startRow={startRow}/>
     <FokusReihe zeile={startRow+SUBTITLE_FIELDS.length}><FKnopf bereich={area} spalte={0} onPress={() => onChange({ ...SUBTITLE_DEFAULTS })} style={[st.knopf, { marginVertical: 10 }]} fokusStil={st.fokus}><Text style={st.knopfText}>Untertitel zurücksetzen</Text></FKnopf></FokusReihe>
     <Text style={st.gedaempft}>Eigener GHGFlix-Stil · sofortige Vorschau · auf diesem Gerät gespeichert. Positiver Zeitversatz zeigt den Text später. Bilduntertitel lassen sich nicht umfärben.</Text>

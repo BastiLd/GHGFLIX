@@ -80,6 +80,41 @@ export async function ping(basis, ms = 2500) {
   }
 }
 
+/**
+ * Mehrere bekannte Adressen desselben Servers gleichzeitig fragen.
+ *
+ * Es gewinnt die in der Liste vorderste, die antwortet (Heimnetz vor Domain).
+ * Antwortet eine hintere zuerst, bekommen die bevorzugten noch einen Moment —
+ * auf eine tote Adresse wird aber nicht mehr die volle Frist gewartet: Unterwegs
+ * kostete das früher bei jedem Start drei Sekunden je Adresse.
+ *
+ * @param {string[]} liste
+ * @param {number} ms       Frist je Adresse
+ * @param {(info:object)=>boolean} [passt]  ist das der gesuchte Server?
+ * @returns {Promise<{treffer:{url:string,info:object}|null, fremd:string|null}>}
+ *   `fremd`: eine Adresse, unter der ein ANDERER GHGFlix-Server antwortet
+ */
+export function besteAdresse(liste, ms, passt = () => true, { fragen = ping, nachfrist = 700 } = {}) {
+  return new Promise((fertig) => {
+    const antworten = new Array(liste.length).fill(undefined);
+    let offen = liste.length, uhr = null;
+    const gut = (r) => !!r && passt(r);
+    const entscheiden = () => {
+      clearTimeout(uhr);
+      const i = antworten.findIndex(gut), f = antworten.findIndex((r) => r && !passt(r));
+      fertig({ treffer: i < 0 ? null : { url: liste[i], info: antworten[i] }, fremd: f < 0 ? null : liste[f] });
+    };
+    if (!offen) { entscheiden(); return; }
+    liste.forEach((url, i) => {
+      Promise.resolve().then(() => fragen(url, ms)).catch(() => null).then((r) => {
+        antworten[i] = r || null; offen--;
+        if (!offen || (gut(r) && antworten.slice(0, i).every((x) => x !== undefined))) entscheiden();
+        else if (gut(r) && !uhr) uhr = setTimeout(entscheiden, nachfrist);
+      });
+    });
+  });
+}
+
 /** Aus "http://192.168.68.157:8484" wird "192.168.68". */
 export function netzTeil(url) {
   const m = String(url || "").match(/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.\d{1,3}/);

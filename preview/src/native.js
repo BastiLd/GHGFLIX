@@ -22,17 +22,19 @@ export function remoteKey(key, action = 1) {
   const eventType = keys[key];
   if (eventType) DeviceEventEmitter.emit("onHWKeyEvent", { eventType, eventKeyAction: action });
 }
+/* In der Einfangphase und mit stopPropagation: Sonst drückt OK zusätzlich den Knopf, den
+   zuletzt die Maus angeklickt hat. Am Fernseher gibt es diesen zweiten Fokus nicht. */
 window.addEventListener("keydown", (event) => {
   if (/INPUT|TEXTAREA/.test(event.target.tagName) && event.target.dataset.focusAnchor !== "true") {
     if (event.key === "Escape" || event.key === "Enter") { event.target.blur(); event.preventDefault(); }
     return;
   }
-  if (keys[event.key] || event.key === "Escape") { event.preventDefault(); remoteKey(event.key, 0); }
-});
+  if (keys[event.key] || event.key === "Escape") { event.preventDefault(); event.stopPropagation(); remoteKey(event.key, 0); }
+}, true);
 window.addEventListener("keyup", (event) => {
   if (/INPUT|TEXTAREA/.test(event.target.tagName) && event.target.dataset.focusAnchor !== "true") return;
-  if (keys[event.key]) { event.preventDefault(); remoteKey(event.key, 1); }
-});
+  if (keys[event.key]) { event.preventDefault(); event.stopPropagation(); remoteKey(event.key, 1); }
+}, true);
 window.addEventListener("message", (event) => {
   if (event.origin === location.origin && event.data?.ghgRemote) remoteKey(event.data.ghgRemote);
 });

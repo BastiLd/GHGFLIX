@@ -1,6 +1,6 @@
 # GHGFlix Mobile
 
-Release 3.5.0: signierte Pakete und geprüfte Grenzen stehen in [RELEASE_3.5.0.md](../docs/RELEASE_3.5.0.md).
+Aktueller Stand und geprüfte Grenzen: [RELEASE_3.8.0.md](../docs/RELEASE_3.8.0.md). Bedienung des Players: [PLAYER_TOUCH_UND_UNTERTITEL.md](../docs/PLAYER_TOUCH_UND_UNTERTITEL.md).
 
 Seit 3.4 sind Handy und TV getrennte Android-Produkte. Mobile verwendet
 `com.bastild.ghgflix`, TV verwendet `com.bastild.ghgflix.tv`. Beide lassen sich
@@ -8,7 +8,7 @@ nebeneinander installieren. Aktueller Stand, Emulatoren und Testnachweise:
 [TV_HANDY_TRENNUNG.md](../docs/TV_HANDY_TRENNUNG.md).
 
 Lokale Handy-Test-APK: in diesem Ordner `npm run build:mobile` starten.
-Ausgabe: `build/GHGFlix-Mobile-3.5.0-local.apk`. TV: `npm run build:tv`, Ausgabe
+Ausgabe: `build/GHGFlix-Mobile-<Version>-local.apk`. TV: `npm run build:tv`, Ausgabe
 unter `../tv/build`. Die lokalen APKs sind mit dem lokalen Testschlüssel
 signiert; für ein Update einer bestehenden Installation ist deren bisheriger
 Signierschlüssel erforderlich.
@@ -43,13 +43,26 @@ ohne dass du etwas umstellen musst. Manuell geht über den Schalter.
 
 ## Funktionen in der App
 
-- **Weiterschauen / Meine Liste** auf der Startseite (Herz ♥ auf jeder
-  Detailseite fügt hinzu/entfernt — synchron mit Desktop & Web)
-- **Gesehen-Status:** Folge in der Liste **gedrückt halten** = als
-  gesehen/ungesehen markieren; bei Filmen gibt es einen eigenen Button
-- Fortschritt wird automatisch alle 10 s an den Server gemeldet —
-  alle anderen Geräte sehen ihn beim nächsten Abruf
-- Server-Adressen dürfen ohne `http://` eingetippt werden — wird ergänzt
+- **Player:** Qualität von Hand oder automatisch, Ton und Untertitel, Kapitel, Intro überspringen, Karte „Nächste Folge", Gesten, Vollbild und Drehknopf
+- **Karte gedrückt halten:** Meine Liste, gesehen/ungesehen, aus „Weiterschauen" entfernen. **Folge gedrückt halten:** gesehen/ungesehen
+- **Suche** nach Serien, Filmen, Folgen und Genres; Sortieren und Filtern über den Rastern
+- **Nach unten ziehen** lädt die Mediathek neu; der Besitzer kann den Server neu einlesen lassen
+- **Design:** Farben, Kacheln, Schriftgröße und Startseite unter „Mehr"
+- Fortschritt geht alle 10 s an den Server, alle anderen Geräte sehen ihn beim nächsten Abruf
+- Server-Adressen dürfen ohne `http://` eingetippt werden
+
+## Tests
+
+```
+cd mobile
+npm test
+cd ..
+npx vitest run --config mobile/vitest.config.mjs
+cd preview
+npx playwright test
+```
+
+Die letzte Zeile bedient Handy- und TV-Oberfläche in einem echten Chrome (`preview/`), mit Beispieldaten statt eines Servers.
 
 ## Handy-APK mit EAS bauen
 

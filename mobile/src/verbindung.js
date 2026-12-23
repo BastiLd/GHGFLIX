@@ -13,8 +13,25 @@ import { ActivityIndicator, Platform, ScrollView, Text, View } from "react-nativ
 import { FKnopf, FokusReihe } from "./fokus.js";
 import { FFeld, Knopf, QrBild } from "./bausteine.js";
 import { C, M, gross, st } from "./stile.js";
-import { netzTeil, normUrl, ping, sucheServer } from "./netzsuche.js";
+import { Wortmarke } from "./Wortmarke.js";
+import { netzTeil, normAdresse, normUrl, ping, sucheServer } from "./netzsuche.js";
+import { istAngemeldet } from "./verbindungsdaten.js";
 
+/** Derselbe Server, bei dem dieses Gerät schon angemeldet ist? */
+const bekannterServer = (conn, info) => !!conn?.serverId && info?.id === conn.serverId && (istAngemeldet(conn) || !!conn.serverToken || !info.auth);
+
+/** Lässt der Server diesen Zugang herein? null = keine Antwort */
+async function zugangGilt(basis, token) {
+  try {
+    const r = await fetch(`${basis}/api/accounts/status${token ? `?token=${encodeURIComponent(token)}` : ""}`);
+    return r.status !== 401;
+  } catch { return null; }
+}
+
+/**
+ * @param aufSpeichern ({ url, serverId, serverToken? }) — serverToken nur, wenn hier ein
+ *   neuer Zutritt geholt wurde (siehe verbindungsdaten.js)
+ */
 export function VerbindungsScreen({ conn, aufSpeichern, aufAbbruch }) {
   const [zustand, setZustand] = useState(gross ? "suche" : "hand");   // suche | gefunden | hand
   const [melde, setMelde] = useState("Server wird gesucht …");
@@ -24,6 +41,7 @@ export function VerbindungsScreen({ conn, aufSpeichern, aufAbbruch }) {
   const [hinweis, setHinweis] = useState("");
   const [beschaeftigt, setBeschaeftigt] = useState(false);
   const [kopplung, setKopplung] = useState(null);   // { code, url }
+  const [neuesPasswort, setNeuesPasswort] = useState(false);  // gespeicherter Zugang gilt nicht mehr
   const abbruchRef = useRef(false);
   const pollRef = useRef(null);
 
@@ -98,8 +116,8 @@ export function VerbindungsScreen({ conn, aufSpeichern, aufAbbruch }) {
           .then((x) => x.json());
         if (gestoppt) return;
         if (r?.status === "fertig" && r.token) {
-          const liste = [{ name: "Gefunden", url: kopplung.basis }];
-          aufSpeichern({ mode: "auto", list: liste, manualUrl: kopplung.basis, token: r.token });
+          const info = await ping(kopplung.basis, 4000);
+          if (!gestoppt) aufSpeichern({ url: kopplung.basis, serverId: info?.id || gefunden?.info?.id, serverToken: r.token });
           return;
         }
         if (r?.status === "unbekannt") {
@@ -112,20 +130,23 @@ export function VerbindungsScreen({ conn, aufSpeichern, aufAbbruch }) {
     };
     pollRef.current = setTimeout(sehen, 1500);
     return () => { gestoppt = true; if (pollRef.current) clearTimeout(pollRef.current); };
-  }, [zustand, kopplung, aufSpeichern]);
+  }, [zustand, kopplung, aufSpeichern, gefunden]);
 
   /* ── Übernehmen ───────────────────────────────────────────────────── */
   const uebernehmen = async (url, pw) => {
     setBeschaeftigt(true);
     setHinweis("");
-    const basis = normUrl(url);
-    const antwort = await ping(basis, 4000);
+    // „192.168.1.50" ohne Port: erst genau so, sonst auf dem üblichen Port des Servers.
+    const mitPort = normAdresse(url);
+    const adressen = [...new Set([normUrl(url), mitPort?.art === "adresse" ? mitPort.url : ""].filter(Boolean))];
+    const antworten = await Promise.all(adressen.map((a) => ping(a, 4000)));
+    const treffer = antworten.findIndex(Boolean), basis = adressen[treffer], antwort = antworten[treffer];
     if (!antwort) {
       setHinweis("Unter dieser Adresse antwortet kein GHGFlix-Server.");
       setBeschaeftigt(false);
       return;
     }
-    let token = conn?.token || "";
+    let serverToken = "";
     if (antwort.auth && pw) {
       try {
         const r = await fetch(`${basis}/api/login`, {
@@ -133,9 +154,9 @@ export function VerbindungsScreen({ conn, aufSpeichern, aufAbbruch }) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ password: pw }),
         }).then((x) => x.json());
-        if (r?.token) token = r.token;
+        if (r?.token) serverToken = r.token;
         else {
-          setHinweis("Passwort nicht angenommen.");
+          setHinweis(r?.error || "Passwort nicht angenommen.");
           setBeschaeftigt(false);
           return;
         }
@@ -144,29 +165,33 @@ export function VerbindungsScreen({ conn, aufSpeichern, aufAbbruch }) {
         setBeschaeftigt(false);
         return;
       }
-    } else if (antwort.auth && !token) {
-      setHinweis("Dieser Server verlangt ein Passwort.");
-      setBeschaeftigt(false);
-      setZustand("hand");
-      return;
+    } else if (antwort.auth) {
+      // Beim selben Server gilt der gespeicherte Zugang weiter — vorausgesetzt, er stimmt noch.
+      const gilt = bekannterServer(conn, antwort) && await zugangGilt(basis, conn.token || conn.serverToken);
+      if (!gilt) {
+        setHinweis(gilt === null ? "Der Server antwortet nicht mehr." : "Dieser Server verlangt ein Passwort.");
+        setBeschaeftigt(false);
+        setNeuesPasswort(true);
+        setAdresse(basis);
+        if (zustand !== "gefunden") setZustand("hand");
+        return;
+      }
     }
-    // Gefundene Adresse nach vorn, alte als Ausweichadressen behalten
-    const liste = [
-      { name: "Gefunden", url: basis },
-      ...(conn?.list || []).filter((e) => normUrl(e.url) !== basis),
-    ].slice(0, 4);
     setBeschaeftigt(false);
-    aufSpeichern({ mode: "auto", list: liste, manualUrl: basis, token });
+    aufSpeichern({ url: basis, serverId: antwort.id || "", serverToken });
   };
 
   /* ── Anzeige ──────────────────────────────────────────────────────── */
+  const bekannt = bekannterServer(conn, gefunden?.info);
+  const brauchtPasswort = !!gefunden?.info?.auth && (!bekannt || neuesPasswort);
   return (
     <ScrollView
+      keyboardShouldPersistTaps="handled"
       style={{ flex: 1, backgroundColor: C.bg }}
       contentContainerStyle={{ padding: M.rand, paddingTop: gross ? 70 : 46, alignItems: "center" }}
     >
       <View style={{ width: "100%", maxWidth: gross ? 760 : 520 }}>
-        <Text style={[st.marke, { marginBottom: 6 }]}>GHGFlix</Text>
+        <View style={{ marginBottom: 10 }}><Wortmarke groesse={gross ? 34 : 28} /></View>
         <Text style={[st.gedaempft, { marginBottom: gross ? 30 : 20 }]}>
           Verbindung zum Medienserver
         </Text>
@@ -188,6 +213,7 @@ export function VerbindungsScreen({ conn, aufSpeichern, aufAbbruch }) {
                   spalte={0}
                   onPress={() => { abbruchRef.current = true; setZustand("hand"); }}
                 />
+                {!!aufAbbruch && <Knopf text="Zurück" spalte={1} onPress={aufAbbruch} />}
               </View>
             </FokusReihe>
           </View>
@@ -201,10 +227,10 @@ export function VerbindungsScreen({ conn, aufSpeichern, aufAbbruch }) {
             <Text style={[st.gedaempft, { marginBottom: 18 }]}>
               GHGFlix-Server
               {gefunden.info?.version ? ` · Version ${gefunden.info.version}` : ""}
-              {gefunden.info?.auth ? " · Passwort nötig" : ""}
+              {brauchtPasswort ? " · Passwort nötig" : bekannt ? " · dein Server" : ""}
             </Text>
 
-            {gefunden.info?.auth && (
+            {brauchtPasswort && (
               <View style={{ marginBottom: 16 }}>
                 <Text style={[st.gedaempft, { marginBottom: 6 }]}>Server-Passwort</Text>
                 <FokusReihe zeile={0}>
@@ -234,12 +260,13 @@ export function VerbindungsScreen({ conn, aufSpeichern, aufAbbruch }) {
                   spalte={0}
                   onPress={() => !beschaeftigt && uebernehmen(gefunden.url, passwort)}
                 />
-                {gefunden.info?.auth && (
+                {brauchtPasswort && (
                   <Knopf text="Mit Handy verbinden" symbol="📱" spalte={1}
                          onPress={() => kopplungStarten(gefunden.url)} />
                 )}
                 <Knopf text="Erneut suchen" spalte={2} onPress={suchen} />
-                <Knopf text="Von Hand" spalte={3} onPress={() => { setAdresse(gefunden.url); setZustand("hand"); }} />
+                <Knopf text="Andere Adresse" spalte={3} onPress={() => { setAdresse(gefunden.url); setZustand("hand"); }} />
+                {!!aufAbbruch && <Knopf text="Zurück" spalte={4} onPress={aufAbbruch} />}
               </View>
             </FokusReihe>
           </View>
@@ -294,6 +321,12 @@ export function VerbindungsScreen({ conn, aufSpeichern, aufAbbruch }) {
               findet die App selbst.
             </Text>
 
+            {!!conn?.serverId && (
+              <Text style={[st.gedaempft, { marginBottom: 16 }]}>
+                Gibst du hier eine zweite Adresse deines Servers ein (etwa für unterwegs), merkt sich
+                die App beide und nimmt von selbst die, die gerade erreichbar ist. Du bleibst angemeldet.
+              </Text>
+            )}
             <Text style={[st.gedaempft, { marginBottom: 6 }]}>Server-Adresse</Text>
             <FokusReihe zeile={0}>
               <FFeld
