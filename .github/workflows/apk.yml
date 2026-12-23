@@ -75,7 +75,6 @@ jobs:
     timeout-minutes: 30
     env:
       BILDER_INS_PROTOKOLL: '1'
-      DIAGNOSE: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

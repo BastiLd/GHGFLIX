@@ -76,12 +76,14 @@ export async function tonhoehe(ms = 2500) {
   const groesse = () => { try { return 44 + Math.floor((statSync(process.env.EMULATOR_TON).size - 44) / 4) * 4; } catch { return 44; } };
   const von = groesse(); await warte(ms); const neu = groesse() - von, lang = Math.min(neu, 44100 * 4); letzteMessung = `${neu} Byte in ${ms} ms`; if (lang < 60000) return null;
   const roh = Buffer.alloc(lang), datei = openSync(process.env.EMULATOR_TON, "r"); readSync(datei, roh, 0, lang, von); closeSync(datei);
-  const n = lang / 4, links = Float64Array.from({ length: n }, (_, i) => roh.readInt16LE(i * 4)); let best = 0, hertz = null;
+  // Kurze Fenster (93 ms), Leistung gemittelt: Beim Strecken verschiebt sich der Ton um ein, zwei Hertz
+  const F = 4096, n = Math.floor(lang / 4 / F), links = Float64Array.from({ length: n * F }, (_, i) => roh.readInt16LE(i * 4)); let best = 0, hertz = null;
   for (let f = 200; f <= 2000; f += 5) {
-    let re = 0, im = 0; for (let i = 0; i < n; i++) { const w = 2 * Math.PI * f * i / 44100; re += links[i] * Math.cos(w); im += links[i] * Math.sin(w); }
-    const staerke = re * re + im * im; if (staerke > best) { best = staerke; hertz = f; }
+    const w = 2 * Math.PI * f / 44100; let summe = 0;
+    for (let a = 0; a < n; a++) { let re = 0, im = 0; for (let i = 0; i < F; i++) { const v = links[a * F + i]; re += v * Math.cos(w * i); im += v * Math.sin(w * i); } summe += re * re + im * im; }
+    if (summe > best) { best = summe; hertz = f; }
   }
-  const laut = 2 * Math.sqrt(best) / n; letzteMessung += `, ${hertz} Hz mit Ausschlag ${laut.toFixed(1)} von 32768`;
+  const laut = 2 * Math.sqrt(best / n) / F; letzteMessung += `, ${hertz} Hz mit Ausschlag ${laut.toFixed(1)} von 32768`;
   return laut > 8 ? hertz : null;   // Stille ist kein Ton
 }
 
