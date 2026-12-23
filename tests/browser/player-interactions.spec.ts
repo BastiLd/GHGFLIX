@@ -115,9 +115,17 @@ test("custom subtitle values commit, cancel and survive reopening; previous cros
   await expect.poll(()=>page.locator("#ghg-subtitle-style").textContent()).toContain("137%");
   await size.fill("195"); await size.press("Escape"); await expect(size).toHaveValue("137"); await expect(dialog).toBeVisible();
   await size.fill("9999"); await size.press("Enter"); await expect(dialog.getByRole("alert")).toContainText("50 und 300"); await expect(size).toHaveValue("137");
+  // Farbe auf der Fläche ziehen, danach genau über den Farbcode
+  await dialog.getByRole("button",{name:/^Schriftfarbe: /}).click();
+  await dialog.getByRole("slider",{name:"Schriftfarbe: Farbton"}).fill("120");
+  const area=dialog.getByRole("slider",{name:"Schriftfarbe: Sättigung und Helligkeit"}); await area.scrollIntoViewIfNeeded();
+  const box=(await area.boundingBox())!; await page.mouse.move(box.x+20,box.y+20); await page.mouse.down(); await page.mouse.move(box.x+box.width-1,box.y+1,{steps:6}); await page.mouse.up();
+  await expect(dialog.getByRole("button",{name:/^Schriftfarbe: #0[0-9a-f]f[0-9a-f]0[0-9a-f]/})).toBeVisible();
+  await page.screenshot({path:info.outputPath("color-picker.png")});
   const color=dialog.getByRole("textbox",{name:"Schriftfarbe",exact:true}); await color.fill("#12c4ab"); await color.press("Enter");
+  await dialog.getByRole("button",{name:/^Hintergrundfarbe: /}).click();
   const bg=dialog.getByRole("textbox",{name:"Hintergrundfarbe",exact:true}); await bg.fill("#421367"); await bg.press("Enter");
-  await dialog.getByLabel("Schriftart",{exact:true}).selectOption("mono");
+  await dialog.getByRole("group",{name:"Schriftart",exact:true}).getByRole("button",{name:/^Monospace/}).click();
   await page.screenshot({path:info.outputPath("subtitle-editor.png")});
   await page.keyboard.press("Escape"); await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("button",{name:phone?"Wiedergabeoptionen":"Untertitel & Touch-Gesten",exact:true})).toBeFocused();
@@ -125,7 +133,7 @@ test("custom subtitle values commit, cancel and survive reopening; previous cros
   await page.reload();
   await expect.poll(()=>page.locator("video").evaluate((v:HTMLVideoElement)=>v.currentTime)).toBeGreaterThan(.1);
   await page.getByRole("button",{name:phone?"Wiedergabeoptionen":"Untertitel & Touch-Gesten",exact:true}).click();
-  await expect(page.getByRole("textbox",{name:"Schriftfarbe",exact:true})).toHaveValue("#12c4ab");
+  await expect(page.getByRole("button",{name:/^Schriftfarbe: #12c4ab/})).toBeVisible();
   await expect(page.getByRole("textbox",{name:"Schriftgröße (%)",exact:true})).toHaveValue("137");
   await page.keyboard.press("Escape");
   await page.getByRole("button",{name:"Vorherige Folge",exact:true}).click();
@@ -133,5 +141,5 @@ test("custom subtitle values commit, cancel and survive reopening; previous cros
   await page.getByRole("button",{name:phone?"Wiedergabeoptionen":"Untertitel & Touch-Gesten",exact:true}).click();
   await page.getByRole("button",{name:"Untertitel zurücksetzen",exact:true}).click();
   await expect(page.getByRole("textbox",{name:"Schriftgröße (%)",exact:true})).toHaveValue("100");
-  await expect(page.getByRole("textbox",{name:"Schriftfarbe",exact:true})).toHaveValue("#ffffff");
+  await expect(page.getByRole("button",{name:/^Schriftfarbe: #ffffff/})).toBeVisible();
 });

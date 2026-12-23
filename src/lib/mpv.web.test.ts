@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({invoke:vi.fn()}));
 vi.mock("./platform",()=>({IS_TAURI:false,withToken:(s:string)=>s}));
 vi.mock("./backend",()=>({invoke:mocks.invoke}));
 vi.mock("tauri-plugin-mpv-api",()=>({}));
-import {command,destroy,init,getProperty,observeProperties,cancelPendingLoad} from "./mpv";
+import {command,destroy,init,getProperty,setProperty,observeProperties,cancelPendingLoad} from "./mpv";
 const info=(id:number,direct=true)=>({id,mediaType:"episode",duration:id*100,direct,directUrl:`/video${id}`,transcodeUrl:`/transcode?id=${id}`,audioStreams:[],subtitleStreams:[],chapters:[]});
 beforeEach(()=>{
   mocks.invoke.mockReset();
@@ -36,7 +36,8 @@ it("explicitly starting another title plays even if previous title was paused",a
 });
 it("seeking a paused transcode at zero never briefly starts playback",async()=>{
   mocks.invoke.mockResolvedValue(info(1,false));await command("loadfile",["one"]);
-  const v=document.querySelector("video")!;vi.mocked(v.play).mockClear();
+  const v=document.querySelector("video")!;
+  await setProperty("pause",true);vi.mocked(v.play).mockClear();
   v.currentTime=0;await command("seek",[20,"absolute"]);
   expect(v.play).not.toHaveBeenCalled();
 });
@@ -87,4 +88,54 @@ it("playback and quality changes work when browser storage is blocked", async()=
     expect(document.querySelector("video")?.getAttribute("src")).toBe("/video1");
     await setProperty("ghg-quality","high");
   } finally { vi.unstubAllGlobals(); }
+});
+
+/* ── Verbindungsabriss ── */
+function fehler(code:number){const v=document.querySelector("video")!;Object.defineProperty(v,"error",{configurable:true,value:{code}});v.dispatchEvent(new Event("error"));return v;}
+async function warten(ms:number){await vi.advanceTimersByTimeAsync(ms);}
+it("a network gap keeps the direct file instead of converting the whole film",async()=>{
+  vi.useFakeTimers();
+  try {
+    await setProperty("ghg-quality","original");
+    let online=false;vi.stubGlobal("fetch",vi.fn(async(u:string)=>{if(!online)throw TypeError("offline");return {ok:true,json:async()=>({}),u};}));
+    mocks.invoke.mockResolvedValue(info(1));await command("loadfile",["one"]);
+    const notices:string[]=[];const un=await observeProperties([],e=>{if((e.name as string)==="ghg-notice")notices.push(String(e.data));});
+    const v=document.querySelector("video")!;Object.defineProperty(v,"currentTime",{configurable:true,writable:true,value:33});
+    for(const ms of [0,1500,3000]){fehler(4);await warten(ms+10);expect(v.getAttribute("src")).toBe("/video1");}
+    expect(notices).toEqual(["Verbindung unterbrochen – neuer Versuch …"]);
+    // Wieder da, aber das Format geht wirklich nicht: Erst jetzt wird umgewandelt.
+    online=true;fehler(4);await warten(10);
+    expect(v.getAttribute("src")).toContain("/transcode?id=1");
+    un();
+  } finally { await setProperty("ghg-quality","auto");vi.useRealTimers();vi.unstubAllGlobals(); }
+});
+it("a refused conversion shows the server's reason after three tries",async()=>{
+  vi.useFakeTimers();
+  try {
+    vi.stubGlobal("fetch",vi.fn(async(u:string)=>u.includes("/api/ping")?{ok:true}:{ok:false,json:async()=>({error:"Zu viele gleichzeitige Video-Umwandlungen (max. 3)."})}));
+    mocks.invoke.mockResolvedValue(info(1,false));await command("loadfile",["one"]);
+    const errors:string[]=[];const un=await observeProperties([],e=>{if((e.name as string)==="ghg-error")errors.push(String(e.data));});
+    for(const ms of [0,1500,4000]){fehler(4);await warten(ms+10);}
+    expect(errors).toEqual([]);
+    fehler(4);await warten(10);
+    expect(errors).toEqual(["Zu viele gleichzeitige Video-Umwandlungen (max. 3)."]);
+    un();
+  } finally { vi.useRealTimers();vi.unstubAllGlobals(); }
+});
+it("pausing during the jump to the resume point keeps that point (Chrome reports 0:00)",async()=>{
+  await setProperty("ghg-quality","original");
+  mocks.invoke.mockResolvedValue(info(1));
+  await command("loadfile",["one",{start:40}]);
+  const v=document.querySelector("video")!,set:number[]=[];let shown=0,seeking=false,ready=0;
+  Object.defineProperty(v,"currentTime",{configurable:true,get:()=>shown,set:(t:number)=>{set.push(t);shown=t;seeking=true;}});
+  Object.defineProperty(v,"seeking",{configurable:true,get:()=>seeking});
+  Object.defineProperty(v,"readyState",{configurable:true,get:()=>ready});
+  Object.defineProperty(v,"paused",{configurable:true,value:true});
+  const seen:number[]=[];const un=await observeProperties(["time-pos"],e=>{if(e.name==="time-pos")seen.push(Number(e.data));});
+  ready=1;v.dispatchEvent(new Event("loadedmetadata"));
+  shown=0;seeking=false;v.dispatchEvent(new Event("seeked"));v.dispatchEvent(new Event("timeupdate"));
+  expect(set).toEqual([40,40]);expect(seen).toEqual([40,40]);
+  // Danach zählt wieder allein der Player.
+  shown=41;seeking=false;v.dispatchEvent(new Event("timeupdate"));expect(seen[seen.length-1]).toBe(41);
+  un();await setProperty("ghg-quality","auto");
 });

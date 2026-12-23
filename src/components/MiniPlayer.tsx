@@ -7,6 +7,7 @@ import { formatTime, seasonEpisodeLabel } from "../lib/format";
 import { applyMiniMargins, miniRect, playback, usePlayback } from "../lib/playback";
 import { useStore } from "../lib/store";
 import { uiPrefs, useUiPrefs } from "../lib/uiPrefs";
+import { localParts } from "../lib/versions";
 
 /** YouTube-style mini-player: the mpv video keeps running, shrunk into the
  *  bottom-right corner (the Layout paints a clip-path hole there). This overlay
@@ -76,7 +77,7 @@ export function MiniPlayer() {
           next = { mediaType, mediaId: id, title: m.title, subtitle: m.year ? String(m.year) : null, path: m.path, backTarget: `/movie/${id}` };
         }
         durRef.current = 0; posRef.current = 0; setDur(0); setPos(0);
-        await command("loadfile", [next.path]);
+        await command("loadfile", [next.path, { parts: await localParts(mediaType, id) ?? [] }]);
         if (!current()) return;
         // A removed/reordered entry must never cause a different ID to be consumed.
         if (playback().queue.find((q) => q.key === key)?.ids[0] === id) playback().takeQueued(key);

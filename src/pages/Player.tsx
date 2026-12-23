@@ -1,6 +1,6 @@
 import { createFullscreenController } from "../lib/fullscreen";
 import { getCurrentWindow, join, LogicalSize, openDialog, pictureDir, webPickedFile } from "../lib/backend";
-import { IS_WEB, serverBase } from "../lib/platform";
+import { IS_WEB, serverBase, usesServer } from "../lib/platform";
 import {
   ArrowLeft,
   AudioLines,
@@ -24,15 +24,20 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { applySubtitleStyle, cancelPendingLoad, command, destroy, getProperty, init, observeProperties, setProperty, srtToVtt, webTogglePip, webStreamQuality } from "../lib/mpv";
-import { episodeVersions, getEpisode, getMovie, getProgress, getSetting, listShowEpisodes, mediaThumbnail, movieVersions, revealInExplorer, setEpisodeIntro, setMediaDims, setProgress, trickplayInfo, type TrickplayInfo } from "../lib/api";
+import { applySubtitleStyle, cancelPendingLoad, command, destroy, getProperty, init, observeProperties, partTitle, setProperty, srtToVtt, webTogglePip, webQualityState, webStreamQuality } from "../lib/mpv";
+import { qualityChoices, qualityName, type QualityInfo } from "../../shared/quality.js";
+import { neighbours } from "../../shared/seasons.js";
+import { findTrack, sameLanguage, trackChoice } from "../../shared/tracks.js";
+import { episodeVersions, getEpisode, getExtra, getMovie, getProgress, getSetting, listShowEpisodes, mediaThumbnail, movieVersions, revealInExplorer, setEpisodeIntro, setMediaDims, setProgress, trickplayInfo, type TrickplayInfo } from "../lib/api";
 import { openCtx } from "../lib/contextmenu";
 import { formatTime, quality as computeQuality, seasonEpisodeLabel } from "../lib/format";
 import { comboFromEvent } from "../lib/keys";
 import { ENGLISH, GERMAN, langName } from "../lib/lang";
 import { useStore } from "../lib/store";
+import { rememberTrackChoice, rememberedTracks } from "../lib/trackMemory";
 import { applyMiniMargins, playback, usePlayback } from "../lib/playback";
 import { uiPrefs } from "../lib/uiPrefs";
+import { pickVersion, splitParts } from "../lib/versions";
 import type { Episode, MediaVersion } from "../lib/types";
 import { Wordmark } from "../components/Brand";
 import { stillUrl } from "../lib/img";
@@ -58,6 +63,7 @@ interface Track {
   forced?: boolean;
   default?: boolean;
 }
+type PlayType = "movie" | "episode" | "extra";
 interface AudioDevice {
   name: string;
   description?: string;
@@ -65,20 +71,6 @@ interface AudioDevice {
 
 const OBSERVED = ["pause", "time-pos", "duration", "eof-reached", "paused-for-cache", "demuxer-cache-time"] as const;
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
-
-/** Choose which file to play from the auto-quality setting:
- *  "highest" | "lowest" | a target height ("2160"/"1080"/"720"). */
-function pickVersion(list: MediaVersion[], mode: string): MediaVersion | undefined {
-  if (list.length === 0) return undefined;
-  const sorted = [...list].sort((a, b) => (b.height ?? 0) - (a.height ?? 0));
-  if (mode === "lowest") return sorted[sorted.length - 1];
-  const target = parseInt(mode, 10);
-  if (!Number.isNaN(target)) {
-    const atMost = sorted.filter((v) => (v.height ?? 0) <= target);
-    return atMost[0] ?? sorted[sorted.length - 1];
-  }
-  return sorted[0]; // highest
-}
 
 /** Build mpv launch args from the user's performance settings. Defaults are tuned
  *  for smooth, low-CPU playback of heavy 4K/HEVC files: hardware decoding ON (the
@@ -145,8 +137,11 @@ export default function Player() {
   const playerPreferences = usePlayerPreferences();
   useDialogFocus(settingsOpen, "Untertitel & Touch-Gesten");
   const [streamQuality, setStreamQuality] = useState(webStreamQuality);
+  // was gerade wirklich läuft (bei "Automatisch" ändert sich das unterwegs)
+  const [stream, setStream] = useState<{ info: QualityInfo | null; level: string | null }>({ info: null, level: null });
   const { type, id } = useParams();
-  const mediaType = (type === "episode" ? "episode" : "movie") as "movie" | "episode";
+  // "extra" = Bonusmaterial: läuft wie ein Film, hat aber weder Fortschritt noch Folgen.
+  const mediaType: PlayType = type === "episode" || type === "extra" ? type : "movie";
   const mediaId = Number(id);
   const [continuation] = useState(() => {
     const e = playback().expandTo;
@@ -190,11 +185,15 @@ export default function Player() {
   const [trackMenu, setTrackMenu] = useState<"audio" | "sub" | "speed" | "version" | "chapters" | null>(null);
   const [aid, setAid] = useState<number | "no">("no");
   const [sid, setSid] = useState<number | "no">("no");
+  const sidRef = useRef(sid);
+  sidRef.current = sid;
   const [speed, setSpeed] = useState(1);
   const [audioDevices, setAudioDevices] = useState<AudioDevice[]>([]);
   const [audioDevice, setAudioDevice] = useState<string>("auto");
   const [introSkipVisible, setIntroSkipVisible] = useState(false);
   const [nextCancelled, setNextCancelled] = useState(false);
+  const nextCancelledRef = useRef(false);
+  nextCancelledRef.current = nextCancelled;
 
   const [episodes, setEpisodes] = useState<Episode[]>([]);
   const [title, setTitle] = useState(continuation?.title ?? "");
@@ -228,11 +227,16 @@ export default function Player() {
   const posRef = useRef(0);
   const durRef = useRef(0);
   const pathRef = useRef<string | null>(continuation?.path ?? null);
+  /** Titel aus mehreren Dateien: die Teile und wo sie auf der Zeitleiste beginnen. */
+  const partsRef = useRef<{ path: string; from: number }[]>([]);
+  const setParts = (parts: MediaVersion[] | null) => { partsRef.current = (parts ?? []).map((p, i) => ({ path: p.path, from: i ? Infinity : 0 })); };
   const tracksRef = useRef<Track[]>([]);
   const resumeRef = useRef<number | null>(null);
   const tracksLoadedRef = useRef(false);
   const lastSaveRef = useRef(0);
-  const itemRef = useRef<{ type: "movie" | "episode"; id: number }>({ type: mediaType, id: mediaId });
+  const itemRef = useRef<{ type: PlayType; id: number }>({ type: mediaType, id: mediaId });
+  // Wofür gilt eine Umstellung von Ton und Untertiteln? Bei Folgen für die ganze Serie.
+  const trackScopeRef = useRef(`${mediaType}:${mediaId}`);
   const backTargetRef = useRef<string>(continuation?.backTarget ?? "/");
   const hideTimer = useRef<number | null>(null);
   const markerKeyRef = useRef<string>("k");
@@ -261,17 +265,24 @@ export default function Player() {
         return chapterWindowRef.current;
       case "audio":
         return introWindowRef.current; // fingerprint / manual only
-      default: // "auto": chapters → audio/manual → fixed fallback
-        return chapterWindowRef.current ?? introWindowRef.current ?? fixed;
+      default: {
+        // "auto": chapters → audio/manual. The fixed time is only a GUESS, so it
+        // may offer the button for an episode but must never skip by itself —
+        // that silently cut the first 85 seconds off every episode without a
+        // detected intro.
+        const known = chapterWindowRef.current ?? introWindowRef.current;
+        return known ?? (introModeRef.current !== "auto" && itemRef.current.type === "episode" ? fixed : null);
+      }
     }
   }, []);
   const introSkippedRef = useRef(false);
   const autoQualityRef = useRef<string>("highest");
 
   const queueItems = usePlayback((s) => s.queue);
-  const idx = useMemo(() => episodes.findIndex((e) => e.id === mediaId), [episodes, mediaId]);
-  const nextEp = idx >= 0 ? episodes[idx + 1] : undefined;
-  const prevEp = idx > 0 ? episodes[idx - 1] : undefined;
+  const { prevEp, nextEp } = useMemo(() => {
+    const { before, after } = neighbours(episodes, mediaId);
+    return { prevEp: before[before.length - 1] as Episode | undefined, nextEp: after[0] as Episode | undefined };
+  }, [episodes, mediaId]);
 
   // Only the player needs the window-transparent CSS (so mpv shows through behind
   // the webview). Every other page stays opaque, so the desktop never bleeds in.
@@ -296,7 +307,7 @@ export default function Player() {
       const { type: t, id: i } = itemRef.current;
       const dur = durRef.current;
       const pos = posRef.current;
-      if (loadingItemRef.current || dur <= 0) return;
+      if (loadingItemRef.current || dur <= 0 || t === "extra") return;
       // "watched" threshold is user-configurable (Einstellungen → Wiedergabe)
       const thr = Math.min(0.99, Math.max(0.5, (prefsRef.current.watchedThreshold || 95) / 100));
       const done = watched || pos >= dur * thr;
@@ -305,10 +316,24 @@ export default function Player() {
     [profileId],
   );
 
+  const rememberChoice = useCallback((patch: { audio?: Track; sub?: Track | null }) => {
+    if (!prefsRef.current.rememberTrackLang) return;
+    rememberTrackChoice(profileId, trackScopeRef.current, {
+      ...("audio" in patch && { audio: trackChoice(patch.audio) }),
+      ...("sub" in patch && { sub: trackChoice(patch.sub) }),
+    });
+  }, [profileId]);
+
   const applyAudioPreference = useCallback((list: Track[]) => {
     const audio = list.filter((t) => t.type === "audio");
     if (audio.length <= 1) return;
     const p = prefsRef.current;
+    const again = p.rememberTrackLang ? findTrack(audio, rememberedTracks(profileId, trackScopeRef.current).audio) : null;
+    if (again) {
+      setProperty("aid", again.id as any).catch(() => {});
+      setAid(again.id);
+      return;
+    }
     if (p.audioLangPref === "file") return; // trust the file's default track
     // last manually chosen language wins (if remembered), then the configured order
     const remembered = p.rememberTrackLang ? localStorage.getItem("ghgflix.audioLang") : null;
@@ -320,9 +345,15 @@ export default function Player() {
       setProperty("aid", pick.id as any).catch(() => {});
       setAid(pick.id);
     }
-  }, []);
+  }, [profileId]);
 
   const applySubtitlePreference = useCallback((list: Track[]) => {
+    const again = prefsRef.current.rememberTrackLang ? findTrack(list.filter((t) => t.type === "sub"), rememberedTracks(profileId, trackScopeRef.current).sub) : undefined;
+    if (again !== undefined) {
+      setProperty("sid", (again?.id ?? "no") as any).catch(() => {});
+      setSid(again?.id ?? "no");
+      return;
+    }
     if (subDefaultRef.current !== "on") {
       setProperty("sid", "no" as any).catch(() => {});
       setSid("no");
@@ -335,9 +366,9 @@ export default function Player() {
       setProperty("sid", pick.id as any).catch(() => {});
       setSid(pick.id);
     }
-  }, []);
+  }, [profileId]);
 
-  const loadTracks = useCallback(async () => {
+  const loadTracks = useCallback(async (usePreferences = true) => {
     try {
       const list = (await getProperty<Track[]>("track-list")) as Track[];
       const arr = list || [];
@@ -345,8 +376,10 @@ export default function Player() {
       tracksRef.current = arr;
       const a = arr.find((t) => t.type === "audio" && t.selected);
       setAid(a ? a.id : "no");
-      applyAudioPreference(arr);
-      applySubtitlePreference(arr);
+      if (usePreferences) {
+        applyAudioPreference(arr);
+        applySubtitlePreference(arr);
+      } else setSid(arr.find((t) => t.type === "sub" && t.selected)?.id ?? "no");
     } catch {
       /* not ready */
     }
@@ -364,6 +397,7 @@ export default function Player() {
       }[];
       const chaps = list || [];
       setChapters(chaps);
+      partsRef.current = partsRef.current.map((p, i) => ({ ...p, from: chaps.find((c) => c.title === partTitle(i))?.time ?? p.from }));
       const re = /intro|opening|\bop\b|vorspann|recap|previously|titelsong|theme song/i;
       let win: { start: number; end: number } | null = null;
       for (let i = 0; i < chaps.length; i++) {
@@ -384,7 +418,7 @@ export default function Player() {
       const h = Number(await getProperty<number>("height")) || 0;
       const { type: t, id: i } = itemRef.current;
       if (w > 0 && h > 0 && pathRef.current) {
-        void setMediaDims(t, i, pathRef.current, w, h).catch(() => {});
+        if (t !== "extra" && !partsRef.current.length) void setMediaDims(t, i, pathRef.current, w, h).catch(() => {});
         // echtes Seitenverhältnis → Vorschau-Kachel passt sich an (4:3, 21:9 …)
         setVideoAspect(w / h);
       }
@@ -412,6 +446,11 @@ export default function Player() {
     await w.setSize(new LogicalSize(1280, 800)).catch(() => {});
   }, []);
 
+  /** Anderen Titel im Player öffnen. Ersetzt den Verlaufseintrag: Sonst führte die
+   *  Zurück-Taste des Handys nach drei geschauten Folgen erst wieder in jede einzelne
+   *  davon — mit Ton. */
+  const openMedia = useCallback((target: string, state?: unknown) => navigate(target, { replace: true, state }), [navigate]);
+
   /** Leave the player. "mini" hands the video off to the corner mini player
    *  (if enabled + a video is actually running), "close" always stops playback.
    *  Which button does what is user-configurable (Einstellungen → Wiedergabe). */
@@ -426,7 +465,7 @@ export default function Player() {
       }
       const { type: t, id: i } = itemRef.current;
       playback().setExpandTo(null);
-      if (action === "mini" && prefsRef.current.miniPlayer && !loadingItemRef.current && !errorRef.current && pathRef.current) {
+      if (action === "mini" && t !== "extra" && prefsRef.current.miniPlayer && !loadingItemRef.current && !errorRef.current && pathRef.current) {
         playback().setHandoff(true);
         playback().setMini({
           mediaType: t,
@@ -453,18 +492,19 @@ export default function Player() {
     // explicit queue entries win over the implicit "next episode"
     const queued = playback().peekNext();
     if (queued) {
-      navigate(`/play/${queued.mediaType}/${queued.ids[0]}`, { state: { queueKey: queued.key } });
+      openMedia(`/play/${queued.mediaType}/${queued.ids[0]}`, { queueKey: queued.key });
       return;
     }
-    if (mediaType === "episode" && nextEp && p.autoplayNext) {
-      navigate(`/play/episode/${nextEp.id}`);
+    // „Abbrechen" auf der Karte gilt auch für das Ende selbst, nicht nur für die Karte.
+    if (mediaType === "episode" && nextEp && p.autoplayNext && !nextCancelledRef.current) {
+      openMedia(`/play/episode/${nextEp.id}`);
     } else if (p.endAutoBack) {
       goBack();
     } else {
       // stay on an end screen instead of leaving automatically
       setEndScreen(true);
     }
-  }, [mediaType, nextEp, navigate, saveProgress, goBack]);
+  }, [mediaType, nextEp, openMedia, saveProgress, goBack]);
 
   const handleEndRef = useRef(handleEnd);
   handleEndRef.current = handleEnd;
@@ -593,13 +633,14 @@ export default function Player() {
   const switchVersion = (m: MediaVersion) => {
     setTrackMenu(null);
     if (m.path === versionPath) return;
-    resumeRef.current = posRef.current; // resume at the same spot in the new file
+    const at = posRef.current; // resume at the same spot in the new file
+    resumeRef.current = usesServer() ? null : at;
     pathRef.current = m.path;
     setVersionPath(m.path);
     setQuality(computeQuality(m));
     tracksLoadedRef.current = false; // re-read audio/subtitle tracks of the new file
     setVideoReady(false); // black GHGFlix screen until the new file shows a frame
-    command("loadfile", [m.path]).catch(() => {});
+    command("loadfile", usesServer() ? [m.path, { start: at }] : [m.path]).catch((e) => setError(String(e)));
     toast(`Qualität: ${computeQuality(m) || "Version gewechselt"}`, "info");
   };
   const changeAudioDevice = (name: string) => {
@@ -622,6 +663,11 @@ export default function Player() {
       setProperty("sub-delay",v).catch(() => {});
     }
   };
+
+  // Schneller abspielen (Halten oder festes Tempo) soll nicht höher klingen.
+  useEffect(() => {
+    if (ready) void setProperty("audio-pitch-correction", playerPreferences.gestures.preservePitch).catch(() => {});
+  }, [ready, playerPreferences.gestures.preservePitch, mediaId]);
 
   useEffect(() => {
     if (!ready) return;
@@ -725,6 +771,17 @@ export default function Player() {
             setBuffered(Number(data) || 0);
           } else if (name === "eof-reached") {
             if (data === true && !loadingItemRef.current) handleEndRef.current();
+          } else if (name === "ghg-quality") {
+            setStream(webQualityState());
+          } else if (name === "ghg-quality-change") {
+            const { level, reason } = data as { level: string; reason: string };
+            const to = qualityName(webQualityState().info, level);
+            toast(reason === "down" ? `Verbindung zu langsam – Qualität auf ${to} gesenkt` : `Verbindung besser – Qualität jetzt ${to}`, "info");
+          } else if (name === "ghg-notice") {
+            toast(String(data), "info");
+          } else if (name === "ghg-error") {
+            setBuffering(false);
+            setError(String(data));
           }
         });
         if (cancelled) { unobserve(); return; }
@@ -801,6 +858,7 @@ export default function Player() {
           // remember the season so the detail page reopens on the RIGHT tab
           // (S6E3 → back must land on Staffel 6, not Staffel 1)
           backTargetRef.current = `/show/${ep.showId}?season=${ep.season}`;
+          trackScopeRef.current = `show:${ep.showId}`;
           if (ep.introStart != null && ep.introEnd != null && ep.introEnd > ep.introStart + 2) {
             introWindowRef.current = { start: ep.introStart, end: ep.introEnd };
           }
@@ -813,13 +871,27 @@ export default function Player() {
             /* ignore */
           }
           if (cancelled) return;
-          setVersions(files);
-          const chosen = pickVersion(files, autoQualityRef.current) ?? files[0];
+          const parts = usesServer() ? null : splitParts(files, autoQualityRef.current);
+          setParts(parts);
+          setVersions(parts ? [] : files);
+          const chosen = parts?.[0] ?? pickVersion(files, autoQualityRef.current) ?? files[0];
           path = chosen.path;
           setVersionPath(chosen.path);
           setQuality(computeQuality(chosen));
           const list = await listShowEpisodes(ep.showId);
           if (!cancelled) setEpisodes(list);
+        } else if (mediaType === "extra") {
+          setParts(null);
+          const x = await getExtra(mediaId);
+          if (cancelled) return;
+          if (!x) throw new Error("Bonusmaterial nicht gefunden");
+          setTitle(x.showTitle || "Bonusmaterial");
+          setSubtitle(x.titel);
+          backTargetRef.current = `/show/${x.showId}`;
+          trackScopeRef.current = `extra:${mediaId}`;
+          path = x.path;
+          setVersionPath(x.path);
+          setQuality(null);
         } else {
           const m = await getMovie(mediaId);
           if (cancelled) return;
@@ -827,6 +899,7 @@ export default function Player() {
           setTitle(m.title);
           setSubtitle(m.year ? String(m.year) : null);
           backTargetRef.current = `/movie/${mediaId}`;
+          trackScopeRef.current = `movie:${mediaId}`;
           // gather every quality of this movie and auto-pick per the setting
           let files: MediaVersion[] = [{ id: m.id, path: m.path, width: m.width, height: m.height }];
           try {
@@ -836,8 +909,10 @@ export default function Player() {
             /* ignore */
           }
           if (cancelled) return;
-          setVersions(files);
-          const chosen = pickVersion(files, autoQualityRef.current) ?? files[0];
+          const parts = usesServer() ? null : splitParts(files, autoQualityRef.current);
+          setParts(parts);
+          setVersions(parts ? [] : files);
+          const chosen = parts?.[0] ?? pickVersion(files, autoQualityRef.current) ?? files[0];
           path = chosen.path;
           setVersionPath(chosen.path);
           setQuality(computeQuality(chosen));
@@ -870,7 +945,7 @@ export default function Player() {
           }
           return;
         }
-        const prog = await getProgress(profileId, mediaType, mediaId);
+        const prog = mediaType === "extra" ? null : await getProgress(profileId, mediaType, mediaId);
         if (cancelled) return;
         pathRef.current = path;
         itemRef.current = { type: mediaType, id: mediaId };
@@ -878,10 +953,14 @@ export default function Player() {
         if (path && !cancelled) {
           durRef.current = 0; posRef.current = 0;
           setDuration(0); setPosition(0);
-          await command("loadfile", [path]);
+          // Vom Server startet es gleich an der gemerkten Stelle; lokal springt mpv nach dem ersten Bild.
+          const start = usesServer() ? resumeRef.current : null;
+          if (start != null) resumeRef.current = null;
+          await command("loadfile", [path, { start: start ?? 0, parts: partsRef.current.map((p) => p.path) }]);
           if (cancelled) return;
+          if (start != null) toast(`Fortgesetzt bei ${formatTime(start)}`, "info");
           loadingItemRef.current = false;
-          playback().rememberPlayed(playbackScope, mediaType, mediaId);
+          if (mediaType !== "extra") playback().rememberPlayed(playbackScope, mediaType, mediaId);
           const key = location.state?.queueKey;
           const queued = playback().queue.find((q) => q.key === key);
           if (queued?.mediaType === mediaType && queued.ids[0] === mediaId) playback().takeQueued(key);
@@ -954,7 +1033,7 @@ export default function Player() {
       } else if (e.key.toLowerCase() === "s" && !e.ctrlKey) {
         if (prefsRef.current.screenshotEnabled) takeScreenshot();
       } else if (e.key.toLowerCase() === "n" && mediaType === "episode") {
-        if (nextEp) navigate(`/play/episode/${nextEp.id}`);
+        if (nextEp) openMedia(`/play/episode/${nextEp.id}`);
       } else if (e.key === "PageUp") {
         command("add", ["chapter", -1]).catch(() => {});
       } else if (e.key === "PageDown") {
@@ -980,7 +1059,7 @@ export default function Player() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [wake, fullscreen, togglePause, toggleFullscreen, togglePip, goBack, toggleMarker, stepSpeed, takeScreenshot, cycleAspect, mediaType, nextEp, navigate]);
+  }, [wake, fullscreen, togglePause, toggleFullscreen, togglePip, goBack, toggleMarker, stepSpeed, takeScreenshot, cycleAspect, mediaType, nextEp, openMedia]);
 
   useEffect(() => {
     const onMouse = (e: MouseEvent) => {
@@ -1036,7 +1115,8 @@ export default function Player() {
         // Bild in der Größe erzeugen, in der es auch angezeigt wird
         // (× Geräte-Pixelverhältnis, damit es auf 4K/TV scharf bleibt)
         const dpr = Math.min(3, window.devicePixelRatio || 1);
-        return await mediaThumbnail(pathRef.current, t, Math.round(thumbWidth * dpr));
+        const part = [...partsRef.current].reverse().find((p) => t >= p.from);
+        return await mediaThumbnail(part?.path ?? pathRef.current, t - (part?.from ?? 0), Math.round(thumbWidth * dpr));
       } catch {
         return null;
       }
@@ -1047,29 +1127,26 @@ export default function Player() {
     setAid(v);
     setProperty("aid", v as any).catch(() => {});
     // remember the chosen language so the next file starts with it
-    if (prefsRef.current.rememberTrackLang && v !== "no") {
-      const lang = (tracksRef.current.find((t) => t.id === v && t.type === "audio")?.lang || "").toLowerCase();
-      if (lang) localStorage.setItem("ghgflix.audioLang", lang);
+    const track = tracksRef.current.find((t) => t.id === v && t.type === "audio");
+    if (prefsRef.current.rememberTrackLang && track) {
+      if (track.lang) localStorage.setItem("ghgflix.audioLang", track.lang.toLowerCase());
+      rememberChoice({ audio: track });
     }
     setTrackMenu(null);
   };
-  const selectSub = (v: number | "no") => {
+  const selectSub = useCallback((v: number | "no") => {
+    sidRef.current = v;
     setSid(v);
     setProperty("sid", v as any).catch(() => {});
+    rememberChoice({ sub: tracksRef.current.find((t) => t.id === v && t.type === "sub") ?? null });
     setTrackMenu(null);
-  };
+  }, [rememberChoice]);
   const toggleSubtitles = useCallback(() => {
-    setSid((cur) => {
-      if (cur === "no") {
-        const first = tracksRef.current.find((t) => t.type === "sub");
-        const next = first ? first.id : ("no" as const);
-        setProperty("sid", next as any).catch(() => {});
-        return next;
-      }
-      setProperty("sid", "no" as any).catch(() => {});
-      return "no";
-    });
-  }, []);
+    if (sidRef.current !== "no") return selectSub("no");
+    // Einschalten: bevorzugte Sprache, sonst die erste Spur.
+    const subs = tracksRef.current.filter((t) => t.type === "sub");
+    selectSub((subs.find((t) => sameLanguage(t.lang, subLangRef.current) && !t.forced) ?? subs[0])?.id ?? "no");
+  }, [selectSub]);
   const addExternalSub = async () => {
     const file = await openDialog({ multiple: false, filters: [{ name: "Untertitel", extensions: ["srt", "ass", "ssa", "sub", "vtt"] }] });
     if (typeof file === "string") {
@@ -1082,8 +1159,9 @@ export default function Player() {
           /* fall through with the raw file */
         }
       }
-      await command("sub-add", [url]).catch((e) => toast(String(e), "error"));
-      await loadTracks();
+      const added = await command("sub-add", IS_WEB ? [url, "select", webPickedFile?.name] : [url]).then(() => true, (e) => { toast(String(e), "error"); return false; });
+      // Ohne die Standardvorliebe: Die schaltete die gerade gewählte Datei sofort wieder ab.
+      if (added) await loadTracks(false);
     }
   };
   const skipIntro = () => {
@@ -1101,6 +1179,10 @@ export default function Player() {
       getCurrentWindow().startDragging().catch(() => {});
     }
   };
+
+  const streamChoices = usesServer() && stream.info ? qualityChoices(stream.info, { current: stream.level }) : [];
+  const pickStreamQuality = (v: string) => { setStreamQuality(v); setTrackMenu(null); void setProperty("ghg-quality", v); };
+  const streamName = streamQuality === "auto" ? `Auto${stream.level ? ` · ${qualityName(stream.info, stream.level)}` : ""}` : qualityName(stream.info, stream.level ?? streamQuality);
 
   const audioTracks = tracks.filter((t) => t.type === "audio");
   const subTracks = tracks.filter((t) => t.type === "sub");
@@ -1131,6 +1213,41 @@ export default function Player() {
     !nextCancelled &&
     prefsRef.current.autoplayNext;
 
+  /* Ein nur geratenes Intro (feste Zeit) bietet den Knopf mit der Bedienleiste an, ein
+     erkanntes auch ohne sie — wie bei den anderen Apps. */
+  const introKnown = !!(chapterWindowRef.current ?? introWindowRef.current);
+  const introButton = introSkipVisible && (showUi || introKnown);
+  const overlayCards = showNext ? (
+    <div className="pointer-events-auto bg-ghg-elevated/95 border border-ghg-line rounded-xl p-4 w-80 max-w-full fade-in">
+      <div className="flex gap-3">
+        {nextEp && stillUrl(nextEp.stillPath) && (
+          <img src={stillUrl(nextEp.stillPath)!} alt="" className="w-24 rounded-lg object-cover aspect-video" draggable={false} />
+        )}
+        <div className="min-w-0">
+          <p className="text-xs text-ghg-muted mb-1">Nächste Folge in {Math.ceil(duration - position)}s</p>
+          <p className="font-semibold text-sm line-clamp-2">
+            {nextEp && `${seasonEpisodeLabel(nextEp.season, nextEp.episode)} · ${nextEp.title || ""}`}
+          </p>
+        </div>
+      </div>
+      <div className="flex gap-2 mt-3">
+        <button onClick={() => nextEp && openMedia(`/play/episode/${nextEp.id}`)} className="flex-1 min-h-10 rounded-lg bg-ghg-red hover:bg-ghg-red-bright text-sm font-semibold">
+          Jetzt
+        </button>
+        <button onClick={() => setNextCancelled(true)} className="px-3 min-h-10 rounded-lg bg-ghg-surface2 hover:bg-ghg-elevated text-sm">
+          Abbrechen
+        </button>
+      </div>
+    </div>
+  ) : introButton ? (
+    <button
+      onClick={skipIntro}
+      className="pointer-events-auto px-4 min-h-11 rounded-lg bg-black/70 hover:bg-ghg-red border border-white/20 text-sm font-semibold transition"
+    >
+      Intro überspringen ⏭
+    </button>
+  ) : null;
+
   const openPlayerMenu = (e: React.MouseEvent) => {
     const items: any[] = [
       { label: paused ? "Abspielen" : "Pause", onClick: togglePause },
@@ -1138,8 +1255,8 @@ export default function Player() {
       { label: fullscreen ? "Vollbild beenden" : "Vollbild", onClick: toggleFullscreen },
     ];
     if (mediaType === "episode") {
-      items.push({ label: "Nächste Folge", onClick: () => nextEp && navigate(`/play/episode/${nextEp.id}`), disabled: !nextEp });
-      items.push({ label: "Vorherige Folge", onClick: () => prevEp && navigate(`/play/episode/${prevEp.id}`), disabled: !prevEp });
+      items.push({ label: "Nächste Folge", onClick: () => nextEp && openMedia(`/play/episode/${nextEp.id}`), disabled: !nextEp });
+      items.push({ label: "Vorherige Folge", onClick: () => prevEp && openMedia(`/play/episode/${prevEp.id}`), disabled: !prevEp });
       items.push({ label: "Episodenliste", onClick: () => setEpPanel(true) });
       items.push({ separator: true, label: "", onClick: () => {} });
       // manual intro marking: first set the start, then the end — persists for
@@ -1209,10 +1326,10 @@ export default function Player() {
   const previousTarget = prevEp ? {mediaType:"episode",id:prevEp.id} : previousPlayed;
   const queuedNext = playback().peekNext();
   const previousLabel = previousTarget?.mediaType === "episode" ? "Vorherige Folge" : "Vorheriges Video";
-  const playPrevious = previousTarget ? () => { saveProgress(); navigate(`/play/${previousTarget.mediaType}/${previousTarget.id}`); } : undefined;
-  const playNext = nextPlayed ? () => { saveProgress(); navigate(`/play/${nextPlayed.mediaType}/${nextPlayed.id}`); }
-    : queuedNext ? () => { saveProgress(); navigate(`/play/${queuedNext.mediaType}/${queuedNext.ids[0]}`,{state:{queueKey:queuedNext.key}}); }
-    : nextEp ? () => { saveProgress(); navigate(`/play/episode/${nextEp.id}`); } : undefined;
+  const playPrevious = previousTarget ? () => { saveProgress(); openMedia(`/play/${previousTarget.mediaType}/${previousTarget.id}`); } : undefined;
+  const playNext = nextPlayed ? () => { saveProgress(); openMedia(`/play/${nextPlayed.mediaType}/${nextPlayed.id}`); }
+    : queuedNext ? () => { saveProgress(); openMedia(`/play/${queuedNext.mediaType}/${queuedNext.ids[0]}`, { queueKey: queuedNext.key }); }
+    : nextEp ? () => { saveProgress(); openMedia(`/play/episode/${nextEp.id}`); } : undefined;
 
   return (
     <div
@@ -1266,7 +1383,14 @@ export default function Player() {
           <div className="max-w-lg text-center">
             <p className="text-ghg-red font-bold text-lg mb-3">Wiedergabe-Fehler</p>
             <p className="text-sm text-ghg-muted whitespace-pre-wrap">{error}</p>
-            <button onClick={goBack} className="mt-5 px-4 py-2 rounded-lg bg-ghg-red hover:bg-ghg-red-bright">Zurück</button>
+            <div className="mt-5 flex justify-center gap-3">
+              {usesServer() && pathRef.current && <button className="px-4 py-2 rounded-lg bg-ghg-red hover:bg-ghg-red-bright" onClick={() => {
+                setError(null);
+                tracksLoadedRef.current = false;
+                void command("loadfile", [pathRef.current!, { start: posRef.current > 5 ? posRef.current : 0 }]).catch((e) => setError(String(e)));
+              }}>Erneut versuchen</button>}
+              <button onClick={goBack} className="px-4 py-2 rounded-lg bg-ghg-surface2 hover:bg-ghg-elevated">Zurück</button>
+            </div>
           </div>
         </div>
       )}
@@ -1306,40 +1430,8 @@ export default function Player() {
         </div>
       )}
 
-      {/* intro skip */}
-      {introSkipVisible && showUi && !pip && (
-        <button
-          onClick={skipIntro}
-          className="absolute bottom-28 right-8 px-4 py-2 rounded-lg bg-black/70 hover:bg-ghg-red border border-white/20 text-sm font-semibold transition"
-        >
-          Intro überspringen ⏭
-        </button>
-      )}
-
-      {/* next episode countdown (with a preview still when available) */}
-      {showNext && (
-        <div className="absolute bottom-28 right-8 bg-ghg-elevated/95 border border-ghg-line rounded-xl p-4 w-80 fade-in">
-          <div className="flex gap-3">
-            {nextEp && stillUrl(nextEp.stillPath) && (
-              <img src={stillUrl(nextEp.stillPath)!} alt="" className="w-24 rounded-lg object-cover aspect-video" draggable={false} />
-            )}
-            <div className="min-w-0">
-              <p className="text-xs text-ghg-muted mb-1">Nächste Folge in {Math.ceil(duration - position)}s</p>
-              <p className="font-semibold text-sm line-clamp-2">
-                {nextEp && `${seasonEpisodeLabel(nextEp.season, nextEp.episode)} · ${nextEp.title || ""}`}
-              </p>
-            </div>
-          </div>
-          <div className="flex gap-2 mt-3">
-            <button onClick={() => nextEp && navigate(`/play/episode/${nextEp.id}`)} className="flex-1 py-1.5 rounded-lg bg-ghg-red hover:bg-ghg-red-bright text-sm font-semibold">
-              Jetzt
-            </button>
-            <button onClick={() => setNextCancelled(true)} className="px-3 py-1.5 rounded-lg bg-ghg-surface2 hover:bg-ghg-elevated text-sm">
-              Abbrechen
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Ohne Bedienleiste schweben Karte und Knopf frei über dem Bild. */}
+      {!showUi && !pip && overlayCards && <div className="ghg-player-cards absolute bottom-8 right-6 left-6 flex justify-end pointer-events-none">{overlayCards}</div>}
 
       {/* end screen (when auto-back / autoplay are disabled) */}
       {endScreen && !error && (
@@ -1359,7 +1451,7 @@ export default function Player() {
             </button>
             {mediaType === "episode" && nextEp && (
               <button
-                onClick={() => navigate(`/play/episode/${nextEp.id}`)}
+                onClick={() => openMedia(`/play/episode/${nextEp.id}`)}
                 className="px-4 py-2 rounded-lg bg-ghg-red hover:bg-ghg-red-bright text-sm font-semibold"
               >
                 Nächste Folge
@@ -1396,7 +1488,7 @@ export default function Player() {
                       saveProgress();
                       if (q.ids.length) {
                         setEpPanel(false);
-                        navigate(`/play/${q.mediaType}/${q.ids[0]}`, { state: { queueKey: q.key } });
+                        openMedia(`/play/${q.mediaType}/${q.ids[0]}`, { queueKey: q.key });
                       }
                     }}>
                       <span className="block truncate font-semibold">{q.label}</span>
@@ -1415,7 +1507,7 @@ export default function Player() {
                 key={ep.id}
                 onClick={() => {
                   setEpPanel(false);
-                  if (ep.id !== mediaId) navigate(`/play/episode/${ep.id}`);
+                  if (ep.id !== mediaId) openMedia(`/play/episode/${ep.id}`);
                 }}
                 className={`w-full text-left px-3 py-2 rounded-lg text-sm flex items-center gap-2 hover:bg-ghg-surface2 ${ep.id === mediaId ? "bg-ghg-red/15 text-ghg-red" : ""}`}
               >
@@ -1466,6 +1558,9 @@ export default function Player() {
         className={`ghg-player-bottom absolute bottom-0 left-0 right-0 ${pip ? "p-2" : "p-6"} bg-gradient-to-t from-black/90 to-transparent transition-opacity duration-300 ${showUi ? "opacity-100" : "opacity-0 pointer-events-none"}`}
         onClick={(e) => e.stopPropagation()}
       >
+        {/* In der Leiste statt darüber: Auf dem Handy ist sie so hoch, dass „Intro
+            überspringen" sonst UNTER ihren Knöpfen lag — ein Tipp startete die nächste Folge. */}
+        {showUi && !pip && overlayCards && <div className="ghg-player-cards flex justify-end mb-3">{overlayCards}</div>}
         <div className="flex items-center gap-3 mb-3 text-xs font-mono">
           <span className="tabular-nums">{formatTime(position)}</span>
           {pip ? (
@@ -1511,8 +1606,8 @@ export default function Player() {
             onNext={playNext} onAspect={cycleAspect} nextLabel={queuedNext?.mediaType === "movie" || nextPlayed?.mediaType === "movie" ? "Nächstes Video" : "Nächste Folge"}
             onPrevious={playPrevious} previousLabel={previousLabel}
           audio={audioTracks.map(t => ({ id: t.id, label: trackLabel(t) }))} subtitles={subTracks.map(t => ({ id: t.id, label: trackLabel(t) }))}
-          aid={aid} sid={sid} onAudio={selectAudio} onSubtitle={selectSub} speed={speed} onSpeed={changeSpeed}
-          quality={streamQuality} onQuality={v => { setStreamQuality(v); void setProperty("ghg-quality", v); }}
+          aid={aid} sid={sid} onAudio={selectAudio} onSubtitle={selectSub} onAddSubtitle={() => void addExternalSub()} speed={speed} onSpeed={changeSpeed}
+          quality={streamQuality} qualityName={streamName} qualities={streamChoices} onQuality={pickStreamQuality}
           onDialog={open => { mobileDialogRef.current = open; setMobileDialogOpen(open); if (open) setShowUi(true); }}
         /> : <div className="player-toolbar flex flex-wrap items-center gap-2">
           <button aria-label={paused ? "Abspielen" : "Pause"} onClick={togglePause} className="p-2.5 rounded-full bg-ghg-red hover:bg-ghg-red-bright transition">
@@ -1551,21 +1646,29 @@ export default function Player() {
 
           <button aria-label="Untertitel & Touch-Gesten" title="Untertitel & Touch-Gesten" onClick={() => { mobileDialogRef.current = true; setSettingsOpen(true); }} className="p-2 rounded-lg hover:bg-white/10"><Settings2 className="w-5 h-5"/></button>
 
-          {/* quality / version switch (only when the same movie exists in several qualities) */}
-          {versions.length > 1 && (
+          {/* quality: stream step (browser) plus file versions, if there are several */}
+          {(versions.length > 1 || streamChoices.length > 0) && (
             <div className="relative">
               <button
                 onClick={() => setTrackMenu(trackMenu === "version" ? null : "version")}
+                aria-expanded={trackMenu === "version"}
                 className="px-2 py-1.5 rounded-lg hover:bg-white/10 transition text-xs font-semibold flex items-center gap-1"
-                title="Qualität / Version"
+                title="Qualität"
               >
-                <Layers className="w-5 h-5" /> {quality || "Version"}
-                <span className="text-[10px] text-ghg-muted">×{versions.length}</span>
+                <Layers className="w-5 h-5" /> {streamChoices.length > 0 ? streamName : quality || "Version"}
+                {versions.length > 1 && <span className="text-[10px] text-ghg-muted">×{versions.length}</span>}
               </button>
               {trackMenu === "version" && (
-                <div className="absolute bottom-12 right-0 w-60 bg-ghg-elevated border border-ghg-line rounded-lg shadow-2xl overflow-hidden fade-in max-h-72 overflow-y-auto">
-                  <p className="px-3 pt-2 pb-1 text-[11px] uppercase tracking-wide text-ghg-muted">Qualität / Version</p>
-                  {versions.map((v) => (
+                <div className="absolute bottom-12 right-0 w-72 bg-ghg-elevated border border-ghg-line rounded-lg shadow-2xl overflow-hidden fade-in max-h-96 overflow-y-auto">
+                  {streamChoices.length > 0 && <p className="px-3 pt-2 pb-1 text-[11px] uppercase tracking-wide text-ghg-muted">Qualität</p>}
+                  {streamChoices.map((c) => (
+                    <button key={c.id} aria-pressed={streamQuality === c.id} onClick={() => pickStreamQuality(c.id)} className={`w-full text-left px-3 py-2 text-sm hover:bg-ghg-surface2 flex items-center justify-between gap-2 ${streamQuality === c.id ? "text-ghg-red" : ""}`}>
+                      <span><span className="font-semibold block">{c.label}</span>{c.detail && <span className="text-xs text-ghg-muted">{c.detail}</span>}</span>
+                      {streamQuality === c.id && <Check className="w-4 h-4 shrink-0" />}
+                    </button>
+                  ))}
+                  {versions.length > 1 && <p className="px-3 pt-2 pb-1 text-[11px] uppercase tracking-wide text-ghg-muted border-t border-ghg-line">Dateiversionen</p>}
+                  {versions.length > 1 && versions.map((v) => (
                     <button
                       key={v.id}
                       onClick={() => switchVersion(v)}

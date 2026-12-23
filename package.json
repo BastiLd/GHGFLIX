@@ -1,7 +1,7 @@
 {
   "name": "ghgflix",
   "private": true,
-  "version": "3.7.0",
+  "version": "3.8.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,6 +11,7 @@
     "build:web": "vite build --base ./ --outDir server/webapp --emptyOutDir",
     "test": "vitest run",
     "test:browser": "playwright test",
+    "test:mpv": "vitest run --config vitest.mpv.config.ts",
     "test:integration": "npm run build && node tests/integration/player.mjs",
     "test:mobile:channels": "vitest run --config mobile/vitest.config.mjs"
   },

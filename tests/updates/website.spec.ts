@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
+const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
 test('WebHafen static build signs in through API and offers a reload without losing the account', async ({ page, request }, info) => {
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   const gateway = await (await request.post('/api/login', { data: { password: 'server-ui-password' } })).json();
@@ -11,7 +13,7 @@ test('WebHafen static build signs in through API and offers a reload without los
   await expect(page.getByRole('heading', { name: 'Einstellungen', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Auf Updates prüfen', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('bereitgestellte Website');
-  await expect(page.getByText('Website:', { exact: false }).first()).toContainText('3.6.2');
+  await expect(page.getByText('Website:', { exact: false }).first()).toContainText(version);
   const manifest = await (await request.get('/build-info.json')).json();
   await page.route('**/build-info.json', route => route.fulfill({ json: { ...manifest, buildId: 'another-deployed-revision' } }));
   await page.getByRole('button', { name: 'Auf Updates prüfen', exact: true }).click();

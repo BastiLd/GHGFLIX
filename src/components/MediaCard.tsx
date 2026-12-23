@@ -101,6 +101,15 @@ export function MediaCard({
           </div>
         </div>
 
+        {/* Touch: eigener, sichtbarer Knopf (mobile-web.css). Der Hover-Knopf oben rechts
+            war auf dem Handy unsichtbar, reagierte aber trotzdem auf Tipps. */}
+        {actions && actions.length > 0 && (
+          <button type="button" className="card-touch-menu" aria-label={`Optionen für ${title}`}
+            onClick={(e) => openCtx(e, actions)} onKeyDown={(e) => e.stopPropagation()}>
+            <MoreVertical className="w-4 h-4" />
+          </button>
+        )}
+
         {badge && (
           <span className="absolute top-2 left-2 zz-clip bg-ghg-red px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide">
             {badge}
@@ -147,7 +156,7 @@ export function MediaCard({
       </div>
 
       {actions && actions.length > 0 && (
-        <div ref={menuRef} className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition z-20">
+        <div ref={menuRef} className="card-hover-menu absolute top-2 right-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition z-20">
           <button
             onClick={(e) => {
               e.stopPropagation();

@@ -1,4 +1,4 @@
-import { Captions, Check, ListVideo, PictureInPicture2, Maximize, Pause, Play, RotateCcw, RotateCw, Settings2, SkipBack, SkipForward, X } from "lucide-react";
+import { Captions, Check, Layers, ListVideo, PictureInPicture2, Maximize, Pause, Play, RotateCcw, RotateCw, Settings2, SkipBack, SkipForward, X } from "lucide-react";
 import { PlayerSettingsEditor } from "./PlayerSettingsEditor";
 import { useDialogFocus } from "../lib/useDialogFocus";
 import { useEffect, useState } from "react";
@@ -9,9 +9,9 @@ type Props = {
   fullscreen: boolean; onFullscreen: () => void; onQueue?: () => void; onPip: () => void; onNext?: () => void; onPrevious?: () => void; onAspect: () => void;
   previousLabel?: string; nextLabel?: string;
   audio: Choice[]; subtitles: Choice[]; aid: number | "no"; sid: number | "no";
-  onAudio: (id: number) => void; onSubtitle: (id: number | "no") => void;
+  onAudio: (id: number) => void; onSubtitle: (id: number | "no") => void; onAddSubtitle?: () => void;
   speed: number; onSpeed: (v: number) => void;
-  quality: string; onQuality: (v: string) => void;
+  quality: string; qualityName: string; qualities: { id: string; label: string; detail: string }[]; onQuality: (v: string) => void;
   onDialog: (v: boolean) => void;
 };
 export function MobilePlayerControls(p: Props) {
@@ -42,9 +42,13 @@ export function MobilePlayerControls(p: Props) {
       {p.onNext && <button aria-label={p.nextLabel || "Nächste Folge"} onClick={p.onNext}><SkipForward size={20}/></button>}
       <button aria-label={p.fullscreen ? "Vollbild beenden" : "Vollbild"} aria-pressed={p.fullscreen} onClick={p.onFullscreen}><Maximize size={20}/></button>
       {p.onQueue && <button aria-label="Wiedergabeliste" title="Wiedergabeliste" onClick={p.onQueue}><ListVideo size={20}/></button>}
-      <button aria-label="Bild-im-Bild" onClick={p.onPip}><PictureInPicture2 size={20}/></button>
     </div>
-    <div className="touch-player-actions"><button onClick={() => setPanel("language")}><Captions size={20}/><span><strong>Sprache & Untertitel</strong><small>{audioName} · UT: {subName}</small></span></button><button aria-label="Wiedergabeoptionen" onClick={() => setPanel("options")}><Settings2 size={20}/><span>Optionen</span></button></div></div>
+    <div className="touch-player-actions">
+      <button aria-label="Sprache & Untertitel" onClick={() => setPanel("language")}><Captions size={20}/><span><strong>Sprache & <span className="touch-wide">Untertitel</span><span className="touch-narrow">UT</span></strong><small>{audioName} · UT: {subName}</small></span></button>
+      {p.qualities.length > 0 && <button aria-label={`Qualität: ${p.qualityName}`} onClick={() => setPanel("options")}><Layers size={19}/><strong>{p.quality === "auto" ? "Auto" : p.qualityName}</strong></button>}
+      <button aria-label="Bild-im-Bild" onClick={p.onPip}><PictureInPicture2 size={20}/></button>
+      <button aria-label="Wiedergabeoptionen" onClick={() => setPanel("options")}><Settings2 size={20}/></button>
+    </div></div>
     {panel && createPortal(<div className="touch-sheet-backdrop" onClick={close}><section role="dialog" aria-modal="true" aria-label={panel === "language" ? "Sprache & Untertitel" : "Wiedergabeoptionen"} className="touch-sheet" onClick={e => e.stopPropagation()}>
       <header><h2>{panel === "language" ? "Sprache & Untertitel" : "Wiedergabeoptionen"}</h2><button aria-label="Schließen" onClick={close}><X size={20}/></button></header>
       {panel === "language" ? <>
@@ -56,10 +60,13 @@ export function MobilePlayerControls(p: Props) {
           {search && !choices.length && <p>Keine passende Sprache in dieser Datei.</p>}
           {tab === "audio" && p.audio.length <= 1 && <p>{p.audio.length ? "Diese Datei enthält nur diese Tonspur." : "Diese Datei enthält keine Tonspur."}</p>}
           {tab === "sub" && !p.subtitles.length && <p>Für diesen Titel sind keine unterstützten Textuntertitel vorhanden.</p>}
+          {tab === "sub" && p.onAddSubtitle && <button onClick={p.onAddSubtitle}><span>Eigene Datei laden (.srt, .vtt) …</span></button>}
         </div>
         <button className="touch-secondary" onClick={() => setPanel("options")}>Untertitel-Darstellung & Tempo</button>
       </> : <div className="touch-options">
-        <label>Streaming-Qualität<select value={p.quality} onChange={e => p.onQuality(e.target.value)}><option value="high">Bis 1080p</option><option value="medium">Bis 720p</option><option value="low">Bis 480p</option><option value="original">Originalauflösung</option></select></label>
+        {p.qualities.length > 0 && <fieldset className="touch-quality"><legend>Qualität</legend>
+          {p.qualities.map(q => <button key={q.id} type="button" aria-pressed={p.quality === q.id} onClick={() => p.onQuality(q.id)}><span><strong>{q.label}</strong>{q.detail && <small>{q.detail}</small>}</span>{p.quality === q.id && <Check size={20}/>}</button>)}
+        </fieldset>}
         <label>Tempo<select value={p.speed} onChange={e => p.onSpeed(Number(e.target.value))}>{[.5,.75,1,1.25,1.5,1.75,2].map(n => <option key={n} value={n}>{n}×</option>)}</select></label>
         <PlayerSettingsEditor />
         <button className="touch-secondary" onClick={p.onAspect}>Bildformat wechseln</button>

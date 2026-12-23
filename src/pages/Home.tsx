@@ -1,4 +1,4 @@
-import {useAccount} from "../lib/accounts";
+import { useAccount, useManagesLibrary } from "../lib/accounts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderPlus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -18,6 +18,7 @@ import {
 import { certAllowed, dedupeMovies, parseGenres, quality, ratingText } from "../lib/format";
 import { backdropUrl } from "../lib/img";
 import { useStore } from "../lib/store";
+import { nextEpisode } from "../../shared/seasons.js";
 import { useUiPrefs } from "../lib/uiPrefs";
 import { ContinueCardItem, MovieCardItem, ShowCardItem } from "../components/cards";
 import { Hero } from "../components/Hero";
@@ -29,7 +30,8 @@ import type { Movie, Show } from "../lib/types";
 export default function Home() {
   const navigate = useNavigate();
   const session=useAccount(s=>s.session);
-  const managesLibrary=!session || (session.account.isAdmin&&!session.profile?.is_child);
+  const managesLibrary = useManagesLibrary();
+  const toast = useStore((s) => s.toast);
   const qc = useQueryClient();
   const profileId = useStore((s) => s.profileId);
   const prefs = useUiPrefs();
@@ -193,7 +195,7 @@ export default function Home() {
     );
   };
 
-  // hero "Abspielen" on a show plays the first unwatched episode directly
+  // hero "Abspielen" on a show continues where you are (same rule as the show page)
   const playFeatured = async () => {
     if (!featured) return;
     if (!isShow) {
@@ -202,8 +204,8 @@ export default function Home() {
     }
     try {
       const [eps, plist] = await Promise.all([listShowEpisodes(featured.id), listProgress(profileId)]);
-      const watched = new Set(plist.filter((p) => p.mediaType === "episode" && p.watched).map((p) => p.refId));
-      const next = eps.find((e) => !watched.has(e.id)) ?? eps[0];
+      const progress = new Map(plist.filter((p) => p.mediaType === "episode").map((p) => [p.refId, p]));
+      const next = nextEpisode([{ season: 0, episodes: eps }], (id) => progress.get(id));
       if (next) navigate(`/play/episode/${next.id}`);
       else navigate(`/show/${featured.id}`);
     } catch {
@@ -237,7 +239,7 @@ export default function Home() {
           onToggleFavorite={() =>
             void toggleFavorite(profileId, isShow ? "show" : "movie", featured.id).then(() =>
               qc.invalidateQueries({ queryKey: ["favorites"] }),
-            )
+            ).catch((e) => toast(String(e), "error"))
           }
           onPlay={() => void playFeatured()}
           onDetails={() => navigate(isShow ? `/show/${featured.id}` : `/movie/${featured.id}`)}

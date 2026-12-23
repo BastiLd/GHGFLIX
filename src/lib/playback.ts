@@ -167,7 +167,9 @@ export function miniRect(size: "sm" | "md" | "lg") {
   const w = Math.max(120, Math.min(preferred, window.innerWidth - 32));
   const h = Math.round((w * 9) / 16);
   const margin = 16;
-  return { w, h, right: margin, bottom: window.innerWidth <= 640 ? 76 : margin };
+  // Über der Navigation am Handy schweben — auch quer, dort lag er sonst auf den Knöpfen.
+  const navigation = !!document.querySelector<HTMLElement>(".mobile-navigation")?.offsetHeight;
+  return { w, h, right: margin, bottom: window.innerWidth <= 640 || navigation ? 76 : margin };
 }
 
 /** Shrink the running mpv video into the mini corner (or restore full size). */

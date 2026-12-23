@@ -40,6 +40,8 @@ test("fullscreen return and mini-player expansion retain a usable timeline", asy
       await page.getByRole("button", {name:"Abspielen",exact:true}).click();
     }
   }
+  // Die Anzeige zählt volle Sekunden: Vor der ersten landet „10 Sekunden vor" genau auf 10.
+  await expect.poll(()=>video.evaluate((v:HTMLVideoElement)=>v.currentTime)).toBeGreaterThan(1.2);
   await page.getByRole("button", {name:/^Paus(e|ieren)$/,exact:true}).click();
   const bar=page.getByRole("slider",{name:"Wiedergabeposition"});
   await bar.focus(); await bar.press("ArrowRight");

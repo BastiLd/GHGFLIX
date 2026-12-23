@@ -164,6 +164,7 @@ export function Layout() {
   const ungelesen = ungelesenQ.data ?? 0;
   const zuletztGemeldet = useRef<number | null>(null);
   useEffect(() => {
+    if (ungelesenQ.data == null) return; // noch nicht geladen — 0 wäre ein falscher Vergleichswert
     const vorher = zuletztGemeldet.current;
     zuletztGemeldet.current = ungelesen;
     // Erster Durchlauf: nur merken, nicht melden.

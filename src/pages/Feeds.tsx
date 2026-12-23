@@ -338,7 +338,7 @@ function GruppenKachel({
                 onEinstellen();
               }}
               title="Gruppe einstellen"
-              className="p-1.5 rounded-lg text-ghg-muted hover:text-ghg-text hover:bg-ghg-surface2 transition opacity-0 group-hover:opacity-100"
+              className="p-1.5 rounded-lg text-ghg-muted hover:text-ghg-text hover:bg-ghg-surface2 transition opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
             >
               <Settings2 className="w-4 h-4" />
             </button>
@@ -1039,7 +1039,7 @@ function BeitragsKachel({ b, onOeffnen, onAendern }: { b: FeedBeitrag; onOeffnen
 
       {/* Merken / Gesehen — bewusst NEBEN dem Öffnen-Knopf, nicht darin:
           verschachtelte Knöpfe sind in HTML nicht erlaubt. */}
-      <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition">
+      <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition">
         <button
           onClick={() => void feedSaved(b.id, !b.gemerkt).then(onAendern)}
           title={b.gemerkt ? "Aus der Merkliste nehmen" : "Für später merken"}

@@ -13,6 +13,37 @@ pub fn is_video(name: &str) -> bool {
         .unwrap_or(false)
 }
 
+static RE_CLIP: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(sample|trailer|proof)(-|$)|-(sample|trailer|proof)$").unwrap());
+static RE_CLIP_WORD: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(^|[^a-z0-9])(sample|trailer|proof)([^a-z0-9]|$)").unwrap());
+static RE_CLIP_END: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"[^a-z0-9](sample|trailer|proof)[)\]]?$").unwrap());
+static RE_CLIP_EPISODE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"s\d{1,2}[ ._-]?e\d|\b\d{1,2}x\d{2}\b").unwrap());
+static RE_TITLE_END: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"s\d{1,2}[ ._-]?e\d|\b\d{1,2}x\d{2}\b|\b(19|20)\d{2}\b|\b(480|576|720|1080|2160)p\b").unwrap()
+});
+
+/// Szene-Releases legen winzige „sample"/„trailer"-Schnipsel neben die echte Datei —
+/// sie würden als Geister-Duplikate auftauchen. Das Wort allein genügt nicht: „Trailer
+/// Park Boys", „Living Proof" und eine Folge namens „The Trailer" sind echte Titel und
+/// fehlten sonst ganz. Ohne Folgennummer genügt es dagegen bei kleinen Dateien an jeder
+/// Stelle („Dune Trailer Deutsch (2021)"): Einen ganzen Film unter 150 MB gibt es praktisch
+/// nicht. Identisch zu isJunkClip() in server/src/parser.js.
+pub fn is_junk_clip(stem: &str, bytes: u64) -> bool {
+    let s = stem.to_lowercase();
+    if RE_CLIP.is_match(&s) {
+        return true;
+    }
+    let small = bytes < 150 * 1024 * 1024;
+    if small && bytes > 0 && !RE_CLIP_EPISODE.is_match(&s) && RE_CLIP_WORD.is_match(&s) {
+        return true;
+    }
+    let tail = RE_TITLE_END.find(&s).map(|m| &s[m.start()..]).unwrap_or("");
+    (RE_CLIP_WORD.is_match(tail) || RE_CLIP_END.is_match(&s)) && small
+}
+
 /* "S01E02", aber auch "S6 E1", "S6-Ep-1", "S06.Ep.19", "s6 ep 20".
    Die Schreibweise mit "Ep" und mit Bindestrichen als Trenner benutzen
    Streaming-Mitschnitte durchgaengig; ohne sie landeten 24 Miraculous-Folgen
@@ -343,6 +374,22 @@ pub fn parse_episode(stem: &str, parent_dir: &str) -> Option<(i64, i64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn junk_clips_but_not_real_titles() {
+        for s in ["sample-film.2019.1080p", "Film (2019)-trailer", "Serie.S01E01.720p-sample", "sample"] {
+            assert!(is_junk_clip(s, 200_000_000), "{s}");
+        }
+        assert!(is_junk_clip("film.2019.1080p.sample-GRP", 40_000_000));
+        assert!(is_junk_clip("House S04E05 Trailer", 40_000_000));
+        for s in ["The Sample Room S01E01", "Trailer Park Boys S01E01", "Living Proof (2008)", "Proof.S01E02.720p", "Movie 2019"] {
+            assert!(!is_junk_clip(s, 0), "{s}");
+        }
+        assert!(!is_junk_clip("House S04E05 The Trailer", 400_000_000));
+        assert!(is_junk_clip("Dune Trailer German Deutsch (2021)", 40_000_000));
+        assert!(!is_junk_clip("Living Proof (2008)", 900_000_000));
+        assert!(!is_junk_clip("Trailer Park Boys S01E01", 110_000_000));
+    }
 
     #[test]
     fn movie_titles() {

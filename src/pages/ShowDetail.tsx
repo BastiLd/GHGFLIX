@@ -8,11 +8,13 @@ import { linkMovieToShow, listShows } from "../lib/api";
 import { MovieCardItem, ShowCardItem } from "../components/cards";
 import { MediaRow } from "../components/MediaRow";
 import { detectIntros, episodeToMovie, getSeasonArt, getShowDetail, listFavorites, listProgress, mediaThumbnail, repairSeasonTitles, resetEpisodeNumbersFromFiles, revealInExplorer, setSeasonWatched, setShowIntro, setShowWatched, setWatched, toggleFavorite } from "../lib/api";
+import { useManagesLibrary } from "../lib/accounts";
 import { openCtx } from "../lib/contextmenu";
 import { enqueueSeasonRest, playback } from "../lib/playback";
 import { useUiPrefs } from "../lib/uiPrefs";
 import ExtrasTab from "../components/ExtrasTab";
 import { showExtras, setExtraArt, playFile } from "../lib/api";
+import { usesServer } from "../lib/platform";
 import type { Extra, ExtraArt } from "../lib/types";
 import { certAllowed, formatRuntime, formatTime, parseGenres, quality, ratingText, seasonEpisodeLabel } from "../lib/format";
 import { backdropUrl, posterUrl, stillUrl } from "../lib/img";
@@ -23,8 +25,11 @@ import { IdentifyDialog, type IdentifyTarget } from "../components/IdentifyDialo
 import { ReassignDialog, type ReassignTarget } from "../components/ReassignDialog";
 import { AutoPoster, Button, EmptyState, Modal, SkeletonDetail, TextInput } from "../components/ui";
 import type { ArtworkTarget, Episode, Progress } from "../lib/types";
+import { initialSeason, nextEpisode as pickNextEpisode } from "../../shared/seasons.js";
+import { rememberShowSeason, rememberedShowSeason } from "../lib/seasonMemory";
 
 export default function ShowDetail() {
+  const manages = useManagesLibrary();
   const { id } = useParams();
   const sid = Number(id);
   const navigate = useNavigate();
@@ -72,7 +77,7 @@ export default function ShowDetail() {
   const favs = useQuery({ queryKey: ["favorites", profileId], queryFn: () => listFavorites(profileId) });
   const isFav = (favs.data ?? []).some((f) => f.mediaType === "show" && f.refId === sid);
   const toggleFav = () =>
-    void toggleFavorite(profileId, "show", sid).then(() => qc.invalidateQueries({ queryKey: ["favorites"] }));
+    void toggleFavorite(profileId, "show", sid).then(() => qc.invalidateQueries({ queryKey: ["favorites"] })).catch((e) => toast(String(e), "error"));
   // every watched-mutation must refresh the progress-derived UI (badges, bar,
   // "Fortsetzen", season checkmarks) — don't rely solely on the backend event
   const refreshProgress = () => {
@@ -94,24 +99,26 @@ export default function ShowDetail() {
 
   const seasons = detail.data?.seasons ?? [];
 
-  // Initial season tab: ?season=N in the URL (set by the player's back button)
-  // wins, then the last tab the user had open on THIS show, then the first
-  // season — so coming back from S6E3 lands on Staffel 6, never Staffel 1.
-  useEffect(() => {
-    if (selectedSeason === null && seasons.length > 0) {
-      const has = (n: number) => seasons.some((s) => s.season === n);
-      const fromUrl = parseInt(searchParams.get("season") ?? "", 10);
-      const fromLast = parseInt(sessionStorage.getItem(`ghgflix.season.${sid}`) ?? "", 10);
-      const firstReal = seasons.find((s) => s.season > 0) ?? seasons[0];
-      const pick = has(fromUrl) ? fromUrl : has(fromLast) ? fromLast : firstReal.season;
-      setSelectedSeason(pick);
-    }
-  }, [seasons, selectedSeason, searchParams, sid]);
+  // Andere Serie oder anderes Profil: neu bestimmen (die Seite bleibt dabei
+  // montiert). Muss VOR der Auswahl stehen, sonst löscht es sie beim Öffnen gleich
+  // wieder, wenn die Daten schon im Zwischenspeicher liegen.
+  useEffect(() => { setSelectedSeason(null); setFilmeTab(false); setExtraTab(null); }, [sid, profileId]);
 
-  // remember the open tab so plain browser-back also restores it
+  // Startstaffel: ?season=N (kommt vom Zurück-Knopf des Players), sonst zuletzt
+  // gewählt oder zuletzt geschaut — was neuer ist. Gilt über Neustarts hinweg und
+  // wartet deshalb auf den Fortschritt, statt kurz Staffel 1 zu zeigen.
   useEffect(() => {
-    if (selectedSeason !== null) sessionStorage.setItem(`ghgflix.season.${sid}`, String(selectedSeason));
-  }, [selectedSeason, sid]);
+    if (selectedSeason !== null || seasons.length === 0 || prog.isLoading) return;
+    const fromUrl = parseInt(searchParams.get("season") ?? "", 10);
+    setSelectedSeason(initialSeason({
+      seasons, progressOf: (id) => progMap.get(id), remembered: rememberedShowSeason(profileId, sid),
+      explicit: Number.isFinite(fromUrl) ? fromUrl : null,
+    }));
+  }, [seasons, selectedSeason, searchParams, sid, prog.isLoading, progMap, profileId]);
+  const chooseSeason = (season: number) => {
+    setSelectedSeason(season); setFilmeTab(false); setExtraTab(null);
+    rememberShowSeason(profileId, sid, season);
+  };
 
   /* Bonusmaterial nach Art buendeln — je Art ein eigener Reiter.
      ACHTUNG: Dieser Hook MUSS oberhalb der vorzeitigen `return`s stehen.
@@ -179,10 +186,10 @@ export default function ShowDetail() {
     navigate(`/play/episode/${pick.id}`);
   };
 
-  // first not-yet-finished episode — an episode with a tiny bit of progress
-  // (<30s) counts as unwatched too (the old check skipped those by mistake)
+  // Dort weiter, wo zuletzt geschaut wurde — nicht bei der ersten je übersprungenen
+  // Folge (oft ein Special aus Staffel 0).
   const allEpisodes = seasons.flatMap((s) => s.episodes);
-  const nextEpisode = allEpisodes.find((e) => !progMap.get(e.id)?.watched) ?? allEpisodes[0];
+  const nextEpisode = pickNextEpisode(seasons, (id) => progMap.get(id)) ?? undefined;
   const nextStarted = nextEpisode ? (progMap.get(nextEpisode.id)?.positionSec ?? 0) > 30 : false;
   const anyProgress = allEpisodes.some((e) => progMap.has(e.id));
 
@@ -213,7 +220,7 @@ export default function ShowDetail() {
           <h1 className="text-4xl font-black text-glow">{show.title}</h1>
           <div className="flex items-center gap-3 mt-2 text-sm text-ghg-muted flex-wrap">
             {yearRange && <span>{yearRange}</span>}
-            <span>· {show.seasonCount} Staffeln · {show.episodeCount} Folgen</span>
+            <span>{yearRange && "· "}{show.seasonCount} {show.seasonCount === 1 ? "Staffel" : "Staffeln"} · {show.episodeCount} {show.episodeCount === 1 ? "Folge" : "Folgen"}</span>
             {show.runtime ? <span>· ~{show.runtime} Min/Folge</span> : null}
             {rating && (
               <span className="flex items-center gap-1">
@@ -303,6 +310,7 @@ export default function ShowDetail() {
             >
               + Warteschlange
             </Button>
+            {manages && <>
             <Button
               variant="ghost"
               onClick={() => {
@@ -387,6 +395,7 @@ export default function ShowDetail() {
             >
               Titel-Abgleich (alle Staffeln)
             </Button>
+            </>}
             <Button variant="ghost" onClick={playRandom}>
               🎲 Zufällige Folge
             </Button>
@@ -403,11 +412,7 @@ export default function ShowDetail() {
             .map((s) => (
               <button
                 key={s.season}
-                onClick={() => {
-                  setSelectedSeason(s.season);
-                  setFilmeTab(false);
-                  setExtraTab(null);
-                }}
+                onClick={() => chooseSeason(s.season)}
                 className={clsx(
                   "px-4 py-2 rounded-lg text-sm font-semibold transition",
                   !filmeTab && !extraTab && selectedSeason === s.season
@@ -426,11 +431,7 @@ export default function ShowDetail() {
 
           {hasSpecials && (
             <button
-              onClick={() => {
-                setSelectedSeason(0);
-                setFilmeTab(false);
-                setExtraTab(null);
-              }}
+              onClick={() => chooseSeason(0)}
               title="Specials, Kurzfolgen und alles, was keiner Staffel zugeordnet ist"
               className={clsx(
                 "px-4 py-2 rounded-lg text-sm font-semibold transition",
@@ -500,7 +501,7 @@ export default function ShowDetail() {
                     openCtx(e, [
                       { label: "Abspielen", onClick: () => navigate(`/play/movie/${mv.id}`) },
                       { label: "Details", onClick: () => navigate(`/movie/${mv.id}`) },
-                      {
+                      ...(manages ? [{
                         label: "Gehört nicht zu dieser Serie",
                         onClick: () =>
                           void linkMovieToShow(sid, mv.id, false)
@@ -509,7 +510,7 @@ export default function ShowDetail() {
                               toast(`„${mv.title}“ wird hier nicht mehr angezeigt`, "success");
                             })
                             .catch((e) => toast(String(e), "error")),
-                      },
+                      }] : []),
                     ])
                   }
                 >
@@ -527,7 +528,8 @@ export default function ShowDetail() {
                umstellbar, falls es im Einzelfall nicht passt. */
             kachelnDefault={extraTab !== "special"}
             speicherSchluessel={`ghgflix.kacheln.${sid}.${extraTab}`}
-            onPlay={(e) => void playFile(e.path).catch((err) => toast(String(err), "error"))}
+            // Am Server spielt der Player das Material selbst ab, sonst öffnet Windows die Datei.
+            onPlay={(e) => usesServer() ? navigate(`/play/extra/${e.id}`) : void playFile(e.path).catch((err) => toast(String(err), "error"))}
             onAendern={async (e) => {
               const eingabe = window.prompt(
                 "Art festlegen: special, blooper, behind, deleted, featurette, interview, trailer, sonstiges",
@@ -582,6 +584,7 @@ export default function ShowDetail() {
             >
               + Warteschlange
             </button>
+            {manages && <>
             <button
               onClick={() =>
                 setReassign({ kind: "season", showId: show.id, season: selectedSeason, showTitle: show.title })
@@ -660,6 +663,7 @@ export default function ShowDetail() {
             >
               <ImageIcon className="w-4 h-4" /> Staffelbild ändern
             </button>
+            </>}
             </DetailActions>
           </div>
         )}
@@ -816,6 +820,7 @@ function EpisodeRow({
   const ref = useRef<HTMLDivElement>(null);
   const toast = useStore((s) => s.toast);
   const qcRow = useQueryClient();
+  const manages = useManagesLibrary();
   const epLocalStills = useUiPrefs((s) => s.epLocalStills);
   const [localStill, setLocalStill] = useState<string | null>(null);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -855,9 +860,11 @@ function EpisodeRow({
   const rowActions = [
     { label: "Abspielen", onClick: onPlay },
     { label: progress?.watched ? "Als ungesehen markieren" : "Als gesehen markieren", onClick: () => onToggleWatched(!progress?.watched) },
-    { label: "Bild ändern", onClick: onArtwork },
-    { label: "Identifizieren (Staffel/Folge)", onClick: onIdentify },
-    { label: "Folge → andere Serie verschieben", onClick: onReassign },
+    ...(manages ? [
+      { label: "Bild ändern", onClick: onArtwork },
+      { label: "Identifizieren (Staffel/Folge)", onClick: onIdentify },
+      { label: "Folge → andere Serie verschieben", onClick: onReassign },
+    ] : []),
     {
       label: "▶ Als Nächstes abspielen",
       onClick: () => {
@@ -881,13 +888,13 @@ function EpisodeRow({
         toast("Zur Warteschlange hinzugefügt", "success");
       },
     },
-    {
+    ...(manages ? [{
       label: "In Ordner anzeigen",
       onClick: () => void revealInExplorer(ep.path).catch((e) => toast(String(e), "error")),
-    },
+    }] : []),
     /* Nur bei Specials sinnvoll: eine echte Serienfolge in einen Film
        umzuwandeln, ergäbe keinen Sinn (Staffel/Folge gingen verloren). */
-    ...(ep.season === 0
+    ...(manages && ep.season === 0
       ? [
           {
             label: "Ist ein Film → in „Filme“ verschieben",
@@ -961,13 +968,13 @@ function EpisodeRow({
       <div ref={ref} className="relative self-start flex items-center gap-0.5">
         {/* always-visible identify shortcut — the user asked for a BUTTON, not
             just a hidden menu entry */}
-        <button
+        {manages && <button
           onClick={onIdentify}
           title="Folge identifizieren (echten Titel & Bild zuordnen)"
           className="p-1.5 rounded-lg hover:bg-ghg-elevated text-ghg-muted hover:text-ghg-red opacity-0 group-hover:opacity-100 transition"
         >
           <Pencil className="w-4 h-4" />
-        </button>
+        </button>}
         <button
           onClick={() => setMenu((o) => !o)}
           aria-label={`Optionen für ${seasonEpisodeLabel(ep.season, ep.episode)}`}

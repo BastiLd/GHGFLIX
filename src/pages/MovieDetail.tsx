@@ -1,3 +1,4 @@
+import { useManagesLibrary } from "../lib/accounts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { DetailActions } from "../components/DetailActions";
 import { ArrowLeft, Check, ImageIcon, Pencil, Play, Plus, Star } from "lucide-react";
@@ -17,6 +18,7 @@ import { AutoPoster, Button, EmptyState, Modal, SkeletonDetail } from "../compon
 import { useMemo } from "react";
 
 export default function MovieDetail() {
+  const manages = useManagesLibrary();
   const { id } = useParams();
   const mid = Number(id);
   const navigate = useNavigate();
@@ -57,7 +59,7 @@ export default function MovieDetail() {
   const isFav = (favs.data ?? []).some((f) => f.mediaType === "movie" && f.refId === mid);
 
   const toggleFav = () =>
-    void toggleFavorite(profileId, "movie", mid).then(() => qc.invalidateQueries({ queryKey: ["favorites"] }));
+    void toggleFavorite(profileId, "movie", mid).then(() => qc.invalidateQueries({ queryKey: ["favorites"] })).catch((e) => toast(String(e), "error"));
   const markWatched = () =>
     void setWatched(profileId, "movie", mid, true).then(() => {
       qc.invalidateQueries({ queryKey: ["progress"] });
@@ -183,9 +185,9 @@ export default function MovieDetail() {
                 Ungesehen
               </Button>
             )}
-            <Button variant="ghost" onClick={() => void revealInExplorer(m.path).catch((e) => toast(String(e), "error"))}>
+            {manages && <Button variant="ghost" onClick={() => void revealInExplorer(m.path).catch((e) => toast(String(e), "error"))}>
               In Ordner anzeigen
-            </Button>
+            </Button>}
             <Button
               variant="ghost"
               onClick={() => {
@@ -195,12 +197,14 @@ export default function MovieDetail() {
             >
               Dateiinfo
             </Button>
+            {manages && <>
             <Button variant="ghost" onClick={() => setArtworkOpen(true)}>
               <ImageIcon className="w-4 h-4" /> Bild ändern
             </Button>
             <Button variant="ghost" onClick={() => setIdentify(true)}>
               <Pencil className="w-4 h-4" /> Identifizieren
             </Button>
+            </>}
             </DetailActions>
           </div>
         </div>

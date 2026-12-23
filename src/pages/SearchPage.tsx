@@ -3,7 +3,8 @@ import { Play, Search } from "lucide-react";
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { listMovies, listShows, searchEpisodes } from "../lib/api";
-import { dedupeMovies, parseGenres, seasonEpisodeLabel } from "../lib/format";
+import { certAllowed, dedupeMovies, parseGenres, seasonEpisodeLabel } from "../lib/format";
+import { useUiPrefs } from "../lib/uiPrefs";
 import { stillUrl } from "../lib/img";
 import { MovieCardItem, ShowCardItem } from "../components/cards";
 import { IdentifyDialog, type IdentifyTarget } from "../components/IdentifyDialog";
@@ -14,6 +15,7 @@ export default function SearchPage() {
   const navigate = useNavigate();
   const q = (params.get("q") || "").toLowerCase();
   const [identify, setIdentify] = useState<IdentifyTarget | null>(null);
+  const kidsMaxCert = useUiPrefs((s) => s.kidsMaxCert);
 
   const movies = useQuery({ queryKey: ["movies"], queryFn: listMovies });
   const shows = useQuery({ queryKey: ["shows"], queryFn: listShows });
@@ -36,13 +38,18 @@ export default function SearchPage() {
     title.toLowerCase().startsWith(q) ? 0 : title.toLowerCase().includes(q) ? 1 : genreHit(genres) ? 2 : 3;
   const genreHit = (genres?: string | null) =>
     q.length >= 3 && parseGenres(genres).some((g) => g.toLowerCase().includes(q));
+  // Die Alterssperre gilt „überall" — bisher zeigte die Suche gesperrte Titel trotzdem.
+  const allowed = (x: { cert?: string | null }) => certAllowed(x.cert, kidsMaxCert);
   const mm = dedupeMovies(movies.data ?? [])
+    .filter(allowed)
     .filter((m) => m.title.toLowerCase().includes(q) || genreHit(m.genres))
     .sort((a, b) => rank(a.title, a.genres) - rank(b.title, b.genres) || a.title.localeCompare(b.title));
   const ss = (shows.data ?? [])
+    .filter(allowed)
     .filter((s) => s.title.toLowerCase().includes(q) || genreHit(s.genres))
     .sort((a, b) => rank(a.title, a.genres) - rank(b.title, b.genres) || a.title.localeCompare(b.title));
-  const ee = eps.data ?? [];
+  const openShows = new Set((shows.data ?? []).filter(allowed).map((s) => s.id));
+  const ee = (eps.data ?? []).filter((e) => openShows.has(e.showId));
   const empty = mm.length === 0 && ss.length === 0 && ee.length === 0;
 
   return (

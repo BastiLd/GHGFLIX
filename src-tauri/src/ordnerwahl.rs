@@ -49,14 +49,6 @@ fn file_stem(name: &str) -> String {
     }
 }
 
-/// Scene-Releases legen winzige „sample"/„trailer"-Schnipsel neben die echte
-/// Datei — die will hier niemand sehen.
-fn is_junk_clip(stem: &str) -> bool {
-    stem.to_lowercase()
-        .split(|c: char| !c.is_alphanumeric())
-        .any(|t| t == "sample" || t == "trailer")
-}
-
 /// Pfade werden zum Vergleichen vereinheitlicht: Schrägstriche statt
 /// Backslashes, kein Schlussstrich, klein geschrieben.
 ///
@@ -170,12 +162,8 @@ pub fn preview(conn: &Connection, root: &str) -> Result<FolderPreview> {
             continue;
         }
         let stem = file_stem(&name);
-        if is_junk_clip(&stem) {
-            skipped += 1;
-            continue;
-        }
         let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
-        if size < MIN_VIDEO_BYTES {
+        if size < MIN_VIDEO_BYTES || parser::is_junk_clip(&stem, size) {
             skipped += 1;
             continue;
         }

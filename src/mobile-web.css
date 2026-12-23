@@ -36,25 +36,33 @@
   body.web-app .ghg-layout.h-screen { height: 100lvh; flex-shrink: 0; position: relative; }
   body.web-app .ghg-layout .mobile-navigation { position: absolute; bottom: 0; }
 }
-.mobile-detail-actions summary { padding: 14px 0; color: #b5b5c7; cursor: pointer; }
+/* Kartenmenü: ohne Mauszeiger ein eigener, sichtbarer Knopf statt des Hover-Menüs. */
+.card-touch-menu { display: none; }
+@media (hover: none) {
+  .card-hover-menu { display: none; }
+  .card-touch-menu { display: grid; place-items: center; position: absolute; right: 0; bottom: 0; width: 36px; height: 36px; min-height: 0 !important; z-index: 2; color: white; border-radius: 10px 0 0 0; background: #000000a6; }
+}
+.mobile-detail-actions summary { padding: 14px 0; color: var(--color-ghg-muted); cursor: pointer; }
 .mobile-detail-actions > div { display: flex; flex-wrap: wrap; gap: 10px; padding: 8px 0; }
 .mobile-more { max-width: 660px; margin: auto; padding: 20px 16px; }
 .mobile-more h1 { font-size: 25px; font-weight: 750; margin-bottom: 16px; }
-.mobile-eyebrow { color: #9292a3; font-size: 11px; letter-spacing: .15em; margin-bottom: 8px; }
+.mobile-eyebrow { color: var(--color-ghg-muted); font-size: 11px; letter-spacing: .15em; margin-bottom: 8px; }
 .mobile-profile, .mobile-link-list a { display: flex; align-items: center; gap: 12px; padding: 13px; }
-.mobile-profile { background: #20202a; border-radius: 10px; margin-bottom: 16px; }
+.mobile-profile { background: var(--color-ghg-surface2); border-radius: 10px; margin-bottom: 16px; }
 .mobile-profile div, .mobile-link-list span { flex: 1; }
-.mobile-profile small { display: block; color: #aaaabb; margin-top: 3px; }
-.mobile-link-list { border: 1px solid #30303b; border-radius: 10px; overflow: hidden; }
-.mobile-link-list a + a { border-top: 1px solid #30303b; }
-.mobile-install { background: #15151c; border-radius: 10px; padding: 16px; margin-top: 20px; }
+.mobile-profile small { display: block; color: var(--color-ghg-muted); margin-top: 3px; }
+.mobile-link-list { border: 1px solid var(--color-ghg-line); border-radius: 10px; overflow: hidden; }
+.mobile-link-list a + a { border-top: 1px solid var(--color-ghg-line); }
+.mobile-install { background: var(--color-ghg-surface); border-radius: 10px; padding: 16px; margin-top: 20px; }
 .mobile-install h2 { font-size: 18px; font-weight: 750; margin: 12px 0; }
-.mobile-install p { color: #b6b6c5; font-size: 14px; line-height: 1.6; margin-top: 12px; }
-.touch-transport { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin: 6px 0 8px; }
+.mobile-install p { color: var(--color-ghg-muted); font-size: 14px; line-height: 1.6; margin-top: 12px; }
+.touch-transport { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px; margin: 6px 0 8px; }
 .touch-transport button { min-width: 40px; height: 40px; display: flex; gap: 3px; align-items: center; justify-content: center; border-radius: 7px; background: #ffffff0c; }
 .touch-transport button span { font-size: 12px; }
 .touch-transport .touch-play { width: 44px; height: 40px; background: #e50914; }
-.touch-player-actions { display: flex; gap: 9px; }
+.touch-player-actions { display: flex; gap: 6px; }
+.touch-player-actions .touch-narrow { display: none; }
+@media (max-width: 429px) { .touch-player-actions .touch-narrow { display: inline; } .touch-player-actions .touch-wide { display: none; } }
 .touch-player-actions button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 7px 10px; background: #22232be6; border-radius: 7px; font-size: 12px; }
 .touch-player-actions button:first-child { flex: 1; min-width: 0; }
 .touch-player-actions button span { min-width: 0; }
@@ -84,13 +92,13 @@
   body.web-app input, body.web-app select, body.web-app textarea { font-size: 16px; }
   body.web-app .ghg-layout { padding-top: env(safe-area-inset-top); }
   body.web-app .desktop-sidebar, body.web-app .desktop-header { display: none; }
-  body.web-app .mobile-search-field { display: flex; align-items: center; gap: 12px; background: #20202a; padding: 14px; border: 1px solid #393945; border-radius: 14px; margin-bottom: 22px; }
+  body.web-app .mobile-search-field { display: flex; align-items: center; gap: 12px; background: var(--color-ghg-surface2); padding: 14px; border: 1px solid var(--color-ghg-line); border-radius: 14px; margin-bottom: 22px; }
   .mobile-search-field input { width: 100%; min-width: 0; background: transparent; outline: none; }
-  body.web-app .mobile-header { display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; height: 48px; padding: 0 max(18px, env(safe-area-inset-right)) 0 max(18px, env(safe-area-inset-left)); background: #08080af0; }
-  .mobile-header button { height: 34px; width: 34px; display: grid; place-items: center; border-radius: 14px; background: #20202a; }
-  body.web-app .mobile-navigation { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; bottom: 0; left: 0; right: 0; z-index: 60; padding: 4px max(8px, env(safe-area-inset-right)) max(5px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); background: #101014f5; backdrop-filter: blur(24px); border-top: 1px solid #ffffff15; }
-  .mobile-navigation a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 44px; color: #9696a7; font-size: 10px; font-weight: 650; }
-  .mobile-navigation a.active { color: #ff4251; }
+  body.web-app .mobile-header { display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; height: 48px; padding: 0 max(18px, env(safe-area-inset-right)) 0 max(18px, env(safe-area-inset-left)); background: color-mix(in srgb, var(--color-ghg-bg) 94%, transparent); }
+  .mobile-header button { height: 34px; width: 34px; display: grid; place-items: center; border-radius: 14px; background: var(--color-ghg-surface2); }
+  body.web-app .mobile-navigation { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; bottom: 0; left: 0; right: 0; z-index: 60; padding: 4px max(8px, env(safe-area-inset-right)) max(5px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); background: color-mix(in srgb, var(--color-ghg-bg2) 96%, transparent); backdrop-filter: blur(24px); border-top: 1px solid var(--color-ghg-line); }
+  .mobile-navigation a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 44px; color: var(--color-ghg-muted); font-size: 10px; font-weight: 650; }
+  .mobile-navigation a.active { color: var(--color-ghg-red-bright); }
   body.web-app .ghg-layout main { padding-bottom: calc(68px + env(safe-area-inset-bottom)); overscroll-behavior-y: contain; }
   body.web-app .ghg-layout main .px-8, body.web-app .ghg-layout main .px-10 { padding-left: 16px; padding-right: 16px; }
   body.web-app .ghg-layout main .text-3xl { font-size: 23px; }
@@ -100,7 +108,7 @@
   body.web-app .ghg-hero-content > .flex:last-child { flex-wrap: wrap; gap: 8px; }
   body.web-app .ghg-hero-content > p { -webkit-line-clamp: 2; margin-bottom: 10px; }
   body.web-app .ghg-media-row h2 { font-size: 16px; }
-  body.web-app .ghg-media-row .overflow-x-auto { gap: 10px; scroll-snap-type: x proximity; }
+  body.web-app .ghg-media-row .overflow-x-auto { gap: 10px; scroll-snap-type: x proximity; scroll-padding-inline: 16px; }
   body.web-app .ghg-media-row .overflow-x-auto > * { scroll-snap-align: start; }
   body.web-app .ghg-detail-banner { min-height: 174px; height: 23dvh; max-height: 210px; }
   body.web-app .ghg-detail-heading { margin-top: -40px; flex-direction: column; gap: 12px; }
@@ -115,7 +123,8 @@
   body.web-app .ghg-episode-row .opacity-0 { opacity: 1; }
   body.web-app .ghg-episode-row > .self-start button { min-width: 42px; }
   body.web-app .ghg-episode-row .font-semibold { font-size: 13px; }
-  body.web-app .ghg-filterbar input { flex: 1; min-width: 130px; }
+  body.web-app .ghg-filterbar input:not([type="checkbox"]) { flex: 1; min-width: 130px; }
+  body.web-app .ghg-filterbar label { min-height: 44px; }
   body.web-app .ghg-filterbar select { max-width: 100%; min-height: 44px; }
   body.web-app .ghg-layout main button { min-height: 42px; }
   body.web-app .ghg-player-top { padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left)); }

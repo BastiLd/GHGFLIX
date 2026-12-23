@@ -1,4 +1,5 @@
 import { invoke } from "./backend";
+import { usesServer } from "./platform";
 import type {
   ContinueItem,
   Episode,
@@ -205,6 +206,10 @@ export const applyRemoteProgress = (profileId: string, rows: RemoteProgressRow[]
 // ===== favorites / watched / stats / extras =====
 export const toggleFavorite = async (profileId: string, mediaType: "movie" | "show", refId: number) => {
   const active = await invoke<boolean>("toggle_favorite", { profileId, mediaType, refId });
+  // Der Server führt das Änderungsprotokoll selbst. Es von hier zu schreiben darf nur der
+  // Besitzer: Bei allen anderen Accounts schlug das fehl, und das Herz blieb leer,
+  // obwohl der Titel längst vorgemerkt war.
+  if (usesServer()) return active;
   const media = (mediaType === "movie" ? await listMovies() : await listShows()).find(m => m.id === refId);
   if (media?.tmdbId) {
     const key = "favorite_sync_" + profileId, stamp = Date.now();

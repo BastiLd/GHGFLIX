@@ -15,9 +15,18 @@ import { IS_TAURI, webToken, usesServer, serverBase, accountToken, notifyAccount
 
 // ─── invoke ──────────────────────────────────────────────────────────────────
 
+/* Manches gehört immer zu DIESEM Rechner, auch wenn die Mediathek vom Server kommt:
+   mpv, Grafikeinstellungen, Schriften, Dateien auf der Platte. Sobald ein Server
+   verbunden war, landeten auch diese Befehle dort — „Werkzeuge" meldete dann, mpv
+   fehle, und der eingestellte Pfad zu mpv wurde ignoriert. */
+const LOCAL_COMMANDS = new Set(["check_tools", "open_app_data", "list_system_fonts", "save_export", "read_export"]);
+const LOCAL_SETTINGS = new Set(["ghg_server_config", "mpv_path", "ffmpeg_path", "ffprobe_path", "hwdec", "video_output", "perf_mode", "playback_smoothing", "mpv_user_config"]);
+const belongsHere = (cmd: string, args?: Record<string, unknown>) =>
+  LOCAL_COMMANDS.has(cmd) || ((cmd === "get_setting" || cmd === "set_setting") && LOCAL_SETTINGS.has(String(args?.key)));
+
 /** Desktop: Tauri command. Web: POST /api/invoke/<cmd> on the same origin. */
 export async function invoke<T>(cmd: string, args?: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
-  if (IS_TAURI && (!usesServer() || (["get_setting","set_setting"].includes(cmd) && args?.key === "ghg_server_config"))) return tauriInvoke<T>(cmd, args);
+  if (IS_TAURI && (!usesServer() || belongsHere(cmd, args))) return tauriInvoke<T>(cmd, args);
   const base = serverBase(), token = webToken();
   const res = await fetch(`${base}/api/invoke/${cmd}`, {
     method: "POST",

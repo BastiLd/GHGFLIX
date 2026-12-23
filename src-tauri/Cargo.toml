@@ -1,6 +1,6 @@
 [package]
 name = "ghgflix"
-version = "3.7.0"
+version = "3.8.0"
 description = "GHGFlix - your local media library"
 authors = ["GHGFlix"]
 edition = "2021"
@@ -32,6 +32,8 @@ regex = "1"
 notify = "6"
 anyhow = "1"
 base64 = "0.22"
+# Installierte Schriften auflisten (Untertitel). Reines Rust, ohne Zusatzbibliothek.
+fontdb = { version = "0.23", default-features = false, features = ["std", "fs", "memmap", "fontconfig"] }
 
 [dev-dependencies]
 minisign-verify = "0.3"

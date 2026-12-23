@@ -30,14 +30,6 @@ fn file_stem(name: &str) -> String {
     }
 }
 
-/// Scene releases ship tiny "sample"/"trailer" clips next to the real file —
-/// indexing them creates phantom duplicate entries, so we skip them.
-fn is_junk_clip(stem: &str) -> bool {
-    stem.to_lowercase()
-        .split(|c: char| !c.is_alphanumeric())
-        .any(|t| t == "sample" || t == "trailer")
-}
-
 /// Full scan: index files, prune deleted, then match metadata. Runs on a worker thread.
 pub fn run_scan(db_path: PathBuf, http: reqwest::Client, app: AppHandle) -> Result<()> {
     let conn = db::open(&db_path)?;
@@ -222,7 +214,7 @@ fn scan_movies(conn: &Connection, root: &Path) -> Result<()> {
             continue;
         }
         let stem = file_stem(&name);
-        if is_junk_clip(&stem) {
+        if parser::is_junk_clip(&stem, entry.metadata().map(|m| m.len()).unwrap_or(0)) {
             continue;
         }
         let path = entry.path().to_string_lossy().to_string();
@@ -644,7 +636,7 @@ fn scan_tv(conn: &Connection, root: &Path) -> Result<()> {
 
         // New file → detect its position and place it.
         let stem = file_stem(&name);
-        if is_junk_clip(&stem) {
+        if parser::is_junk_clip(&stem, std::fs::metadata(&path_buf).map(|m| m.len()).unwrap_or(0)) {
             continue;
         }
         let parent_dir = path_buf

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { invoke, openDialog, saveDialog, webDownload, webPickedFile } from "../lib/backend";
-import { IS_WEB, webToken } from "../lib/platform";
+import { IS_WEB, usesServer, webToken } from "../lib/platform";
 import {
   BarChart3,
   Cloud,
@@ -58,6 +58,7 @@ import { setTvModePref, tvModePref } from "../lib/tvMode";
 import { ServerConnection } from "../components/ServerConnection";
 import { Button, InfoButton, Modal, Spinner, TextInput } from "../components/ui";
 import { ThemeStore } from "../components/ThemeStore";
+import { ColorPicker } from "../components/ColorPicker";
 import { PlayerSettingsEditor } from "../components/PlayerSettingsEditor";
 import { FolderScanDialog, IgnoredFilesList } from "../components/FolderScanDialog";
 import ZuordnungDialog from "../components/ZuordnungDialog";
@@ -310,6 +311,82 @@ function ToolRow({ name, status }: { name: string; status?: { path?: string | nu
   );
 }
 
+/** Theme, Akzentfarbe, Kartengröße, Animationen — für alle Accounts gleich. */
+function AppearanceSection({ actions }: { actions?: ReactNode }) {
+  const toast = useStore((s) => s.toast);
+  const [showTheme, setShowTheme] = useState(false);
+  const [accent, setAccent] = useState<string>(() => loadAccent() ?? "#e50914");
+  return (
+    <Section title="Darstellung" desc="Theme, Kartengröße, Animationen und Info-Badges. Änderungen gelten sofort. Logo und Marke bleiben in jedem Theme im GHGFlix-Rot.">
+      <div className="flex gap-2 flex-wrap mb-4">
+        <Button onClick={() => setShowTheme(true)}>Theme-Store öffnen</Button>
+        {actions}
+      </div>
+      <div className="flex gap-4 flex-wrap mb-3">
+        <PrefSelect k="cardSize" label="Kartengröße" options={[["sm", "Klein"], ["md", "Mittel"], ["lg", "Groß"]]} />
+        <PrefNumber k="fontScale" label="Schriftgröße / UI-Zoom (%)" min={80} max={130} step={5} />
+        <PrefNumber k="toastSec" label="Hinweis-Dauer (Sek.)" min={2} max={15} />
+        <div className="flex-1 min-w-40">
+          <span className="text-xs uppercase tracking-wide text-ghg-muted">Akzentfarbe</span>
+          <div className="flex items-center gap-2">
+            <ColorPicker label="Akzentfarbe" value={accent} onChange={(c) => { setAccent(c); applyAccent(c); }} />
+            <button
+              onClick={() => {
+                applyAccent(null);
+                setAccent("#e50914");
+                toast("Akzentfarbe zurückgesetzt", "info");
+              }}
+              className="text-xs text-ghg-muted hover:text-ghg-text underline"
+            >
+              Zurücksetzen
+            </button>
+          </div>
+        </div>
+      </div>
+      <div className="grid sm:grid-cols-2 gap-x-6">
+        <PrefToggle k="animations" label="Animationen (Übergänge, Einblendungen)" />
+        <PrefToggle k="hoverZoom" label="Karten beim Überfahren vergrößern" />
+        <PrefToggle k="pageTransition" label="Seitenübergang (Einblenden)" />
+        <PrefToggle k="badgeUnmatched" label="„Nicht erkannt“-Badge anzeigen" />
+        <PrefToggle k="badgeNew" label="„NEU“-Badge (letzte 7 Tage)" />
+        <PrefToggle k="badgeWatched" label="Gesehen-Häkchen auf Karten" />
+        <PrefToggle k="sidebarCompact" label="Kompakte Seitenleiste (nur Icons)" />
+        <PrefToggle k="greeting" label="Begrüßung auf der Startseite" />
+      </div>
+      <ThemeStore open={showTheme} onClose={() => setShowTheme(false)} />
+    </Section>
+  );
+}
+
+/** Startseite: Reihen, Titelbild und womit die App öffnet — für alle Accounts gleich. */
+function StartPageSection() {
+  return (
+    <Section title="Startseite" desc="Welche Reihen angezeigt werden und wie das große Titelbild funktioniert.">
+      <div className="flex gap-4 flex-wrap mb-3">
+        <PrefSelect
+          k="startPage"
+          label="Beim Start öffnen"
+          options={[["home", "Start"], ["movies", "Filme"], ["shows", "Serien"], ["list", "Meine Liste"]]}
+        />
+        <PrefSelect k="heroMode" label="Titelbild-Auswahl" options={[["random", "Zufällig"], ["newest", "Neuester Titel"]]} />
+        <PrefNumber k="heroRotateSec" label="Titelbild wechseln (Sek., 0 = aus)" min={0} max={120} />
+        <PrefNumber k="genreRowCount" label="Anzahl Genre-Reihen" min={0} max={20} />
+      </div>
+      <div className="grid sm:grid-cols-2 gap-x-6">
+        <PrefToggle k="heroEnabled" label="Großes Titelbild anzeigen" />
+        <PrefToggle k="rowContinue" label="Reihe: Weiterschauen" />
+        <PrefToggle k="rowRecent" label="Reihe: Neu hinzugefügt" />
+        <PrefToggle k="rowMyList" label="Reihe: Meine Liste" />
+        <PrefToggle k="rowShows" label="Reihe: Serien" />
+        <PrefToggle k="rowMovies" label="Reihe: Filme" />
+        <PrefToggle k="rowTopRated" label="Reihe: Top bewertet" />
+        <PrefToggle k="rowHistory" label="Reihe: Zuletzt gesehen" />
+        <PrefToggle k="rowGenres" label="Genre-Reihen" />
+      </div>
+    </Section>
+  );
+}
+
 export default function Settings() {
   const session = useAccount(s=>s.session);
   return session && !session.account.isAdmin ? <PersonalSettings/> : <FullSettings/>;
@@ -322,16 +399,19 @@ function PersonalSettings() {
     <Section title="Dein Account" desc="Profile, Bilder, Kinderfreigaben, PIN und Account-Passwort verwalten.">
       <Button onClick={()=>navigate('/profiles')}>Account und Profile</Button>
     </Section>
-    <Section title="Darstellung" desc="Deine Einstellungen gelten innerhalb deines Accounts.">
-      <div className="space-y-4"><PrefSelect k="cardSize" label="Kartengröße" options={[["sm","Klein"],["md","Mittel"],["lg","Groß"]]}/>
-      <PrefToggle k="animations" label="Animationen"/><PrefToggle k="heroEnabled" label="Großes Titelbild"/></div>
-    </Section>
+    {/* Dieselbe Auswahl wie beim Serverbesitzer: Sie gilt nur für dieses Gerät bzw. dieses
+        Profil und ändert am Server nichts. */}
+    <AppearanceSection />
+    <StartPageSection />
     <Section title="Wiedergabe"><div className="space-y-4">
       <PrefToggle k="autoplayNext" label="Nächste Folge automatisch abspielen"/>
       <PrefToggle k="miniPlayer" label="Mini-Player verwenden"/>
       <PrefToggle k="thumbEnabled" label="Vorschau auf der Zeitleiste"/>
       <PrefSelect k="audioLangPref" label="Bevorzugte Sprache" options={[["de-en","Deutsch, dann Englisch"],["en-de","Englisch, dann Deutsch"],["file","Vorgabe der Datei"]]}/>
     </div></Section>
+    <Section title="Untertitel & Touch-Gesten" desc="Farben, Schrift und Größe der Untertitel, Verhalten beim Tippen und Halten. Gilt auf diesem Gerät.">
+      <PlayerSettingsEditor/>
+    </Section>
     {!IS_WEB&&<ServerSyncSection/>}
     <Section title="App aktualisieren"><AppUpdates /></Section>
   </div>;
@@ -360,7 +440,6 @@ function FullSettings() {
      Auswahl-Fenster mit allen gefundenen Videos (Punkt 1 der Übergabe). */
   const [webPick, setWebPick] = useState<{ kind: "movie" | "tv" | "mixed"; zweck: "bibliothek" | "auswahl" } | null>(null);
   const [scanRoot, setScanRoot] = useState<{ path: string; kind: "movie" | "tv" } | null>(null);
-  const [showTheme, setShowTheme] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showZuordnung, setShowZuordnung] = useState(false);
   const [autoScan, setAutoScan] = useState(true);
@@ -384,7 +463,6 @@ function FullSettings() {
   const [tools, setTools] = useState<ToolsReport | null>(null);
   const [toolsBusy, setToolsBusy] = useState(false);
   const [cacheBytes, setCacheBytes] = useState<number | null>(null);
-  const [accent, setAccent] = useState<string>(() => loadAccent() ?? "#e50914");
   const [tab, setTab] = useState<TabId>("allgemein");
 
   useEffect(() => {
@@ -497,7 +575,8 @@ function FullSettings() {
 
   /** Ordner wählen und danach das Auswahl-Fenster öffnen (Punkt 1). */
   const pickFolderForScan = async () => {
-    if (IS_WEB) {
+    // Mit Server liegen die Ordner DORT — auch in der verbundenen Windows-App.
+    if (usesServer()) {
       setWebPick({ kind: "tv", zweck: "auswahl" });
       return;
     }
@@ -506,22 +585,25 @@ function FullSettings() {
   };
 
   const pickFolder = async (kind: "movie" | "tv" | "mixed") => {
-    if (IS_WEB) {
+    if (usesServer()) {
       // server paths → server folder browser instead of a native dialog
       setWebPick({ kind, zweck: "bibliothek" });
       return;
     }
     const dir = await openDialog({ directory: true, multiple: false });
-    if (typeof dir === "string") {
+    if (typeof dir !== "string") return;
+    try {
       await addLibrary(dir, kind);
       qc.invalidateQueries({ queryKey: ["libraries"] });
       toast("Ordner hinzugefügt", "success");
+    } catch (e) {
+      toast(String(e), "error");
     }
   };
 
   const autoDetect = async () => {
     let dir: string | string[] | null = "";
-    if (!IS_WEB) {
+    if (!usesServer()) {
       dir = await openDialog({ directory: true, multiple: false });
       if (typeof dir !== "string") return;
     }
@@ -618,6 +700,11 @@ function FullSettings() {
     });
     if (typeof path !== "string") return;
     try {
+      if (usesServer()) {
+        await invoke("save_export", { path, data: await invoke<string>("export_json") });
+        toast("Export gespeichert", "success");
+        return;
+      }
       const n = await exportData(path);
       toast(`${n} Einträge exportiert`, "success");
     } catch (e) {
@@ -630,8 +717,8 @@ function FullSettings() {
     if (typeof path !== "string") return;
     try {
       let n: number;
-      if (IS_WEB) {
-        const text = webPickedFile ? await webPickedFile.text() : "";
+      if (usesServer()) {
+        const text = IS_WEB ? (await webPickedFile?.text()) ?? "" : await invoke<string>("read_export", { path });
         n = await invoke<number>("import_json", { data: text });
       } else {
         n = await importData(path);
@@ -706,56 +793,14 @@ function FullSettings() {
 
       {tab === "allgemein" && (
         <>
-          <Section title="Darstellung" desc="Theme, Kartengröße, Animationen und Info-Badges. Änderungen gelten sofort.">
-            <div className="flex gap-2 flex-wrap mb-4">
-              <Button onClick={() => setShowTheme(true)}>Theme-Store öffnen</Button>
-              <Button variant="ghost" onClick={() => navigate("/stats")}>
-                <BarChart3 className="w-4 h-4" /> Statistik
-              </Button>
-              <Button variant="ghost" onClick={() => setShowShortcuts(true)}>
-                <Keyboard className="w-4 h-4" /> Tastenkürzel
-              </Button>
-            </div>
-            <div className="flex gap-4 flex-wrap mb-3">
-              <PrefSelect k="cardSize" label="Kartengröße" options={[["sm", "Klein"], ["md", "Mittel"], ["lg", "Groß"]]} />
-              <PrefNumber k="fontScale" label="Schriftgröße / UI-Zoom (%)" min={80} max={130} step={5} />
-              <PrefNumber k="toastSec" label="Hinweis-Dauer (Sek.)" min={2} max={15} />
-              <label className="flex-1 min-w-40">
-                <span className="text-xs uppercase tracking-wide text-ghg-muted">Akzentfarbe</span>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={accent}
-                    onChange={(e) => {
-                      setAccent(e.target.value);
-                      applyAccent(e.target.value);
-                    }}
-                    className="h-9 w-14 rounded-lg bg-ghg-bg2 border border-ghg-line cursor-pointer"
-                  />
-                  <button
-                    onClick={() => {
-                      applyAccent(null);
-                      setAccent("#e50914");
-                      toast("Akzentfarbe zurückgesetzt", "info");
-                    }}
-                    className="text-xs text-ghg-muted hover:text-ghg-text underline"
-                  >
-                    Zurücksetzen
-                  </button>
-                </div>
-              </label>
-            </div>
-            <div className="grid sm:grid-cols-2 gap-x-6">
-              <PrefToggle k="animations" label="Animationen (Übergänge, Einblendungen)" />
-              <PrefToggle k="hoverZoom" label="Karten beim Überfahren vergrößern" />
-              <PrefToggle k="pageTransition" label="Seitenübergang (Einblenden)" />
-              <PrefToggle k="badgeUnmatched" label="„Nicht erkannt“-Badge anzeigen" />
-              <PrefToggle k="badgeNew" label="„NEU“-Badge (letzte 7 Tage)" />
-              <PrefToggle k="badgeWatched" label="Gesehen-Häkchen auf Karten" />
-              <PrefToggle k="sidebarCompact" label="Kompakte Seitenleiste (nur Icons)" />
-              <PrefToggle k="greeting" label="Begrüßung auf der Startseite" />
-            </div>
-          </Section>
+          <AppearanceSection actions={<>
+            <Button variant="ghost" onClick={() => navigate("/stats")}>
+              <BarChart3 className="w-4 h-4" /> Statistik
+            </Button>
+            <Button variant="ghost" onClick={() => setShowShortcuts(true)}>
+              <Keyboard className="w-4 h-4" /> Tastenkürzel
+            </Button>
+          </>} />
 
           {IS_WEB && (
             <Section
@@ -792,29 +837,7 @@ function FullSettings() {
             />
           </Section>
 
-          <Section title="Startseite" desc="Welche Reihen angezeigt werden und wie das große Titelbild funktioniert.">
-            <div className="flex gap-4 flex-wrap mb-3">
-              <PrefSelect
-                k="startPage"
-                label="Beim Start öffnen"
-                options={[["home", "Start"], ["movies", "Filme"], ["shows", "Serien"], ["list", "Meine Liste"]]}
-              />
-              <PrefSelect k="heroMode" label="Titelbild-Auswahl" options={[["random", "Zufällig"], ["newest", "Neuester Titel"]]} />
-              <PrefNumber k="heroRotateSec" label="Titelbild wechseln (Sek., 0 = aus)" min={0} max={120} />
-              <PrefNumber k="genreRowCount" label="Anzahl Genre-Reihen" min={0} max={20} />
-            </div>
-            <div className="grid sm:grid-cols-2 gap-x-6">
-              <PrefToggle k="heroEnabled" label="Großes Titelbild anzeigen" />
-              <PrefToggle k="rowContinue" label="Reihe: Weiterschauen" />
-              <PrefToggle k="rowRecent" label="Reihe: Neu hinzugefügt" />
-              <PrefToggle k="rowMyList" label="Reihe: Meine Liste" />
-              <PrefToggle k="rowShows" label="Reihe: Serien" />
-              <PrefToggle k="rowMovies" label="Reihe: Filme" />
-              <PrefToggle k="rowTopRated" label="Reihe: Top bewertet" />
-              <PrefToggle k="rowHistory" label="Reihe: Zuletzt gesehen" />
-              <PrefToggle k="rowGenres" label="Genre-Reihen" />
-            </div>
-          </Section>
+          <StartPageSection />
 
           <Section title="Scrollen" desc="Verhalten des seitlichen Scrollens (Tilt-Rad / Shift+Mausrad) in den Reihen.">
             <div className="flex gap-4 flex-wrap items-end mb-3">
@@ -938,7 +961,7 @@ function FullSettings() {
             </div>
             <div className="grid sm:grid-cols-2 gap-x-6 mb-4">
               <PrefToggle k="dblClickSeek" label="Doppelklick links/rechts spult" />
-              <PrefToggle k="rememberTrackLang" label="Gewählte Audio-Sprache merken" />
+              <PrefToggle k="rememberTrackLang" label="Gewählte Sprache und Untertitel merken" />
               <PrefToggle k="autoplayNext" label="Nächste Folge automatisch abspielen" />
               <PrefToggle k="endAutoBack" label="Nach dem Ende automatisch zurück" />
               <PrefToggle k="screenshotEnabled" label="Screenshot-Knopf & S-Taste anzeigen" />
@@ -1557,7 +1580,6 @@ function FullSettings() {
 
       <p className="text-xs text-ghg-muted text-center mt-8">GHGFlix{version ? ` · v${version}` : ""} · Rot/Schwarz ZickZack Edition</p>
 
-      <ThemeStore open={showTheme} onClose={() => setShowTheme(false)} />
       <ZuordnungDialog open={showZuordnung} onClose={() => setShowZuordnung(false)} />
       {webPick && (
         <ServerFolderPicker

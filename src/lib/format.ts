@@ -1,26 +1,6 @@
-import type { Movie } from "./types";
-
-/** Collapse duplicate rips of the same movie (same TMDb id) into a single entry,
- *  keeping the highest-resolution file as the representative. Unmatched movies
- *  (no tmdbId) are always kept separate. */
-export function dedupeMovies(list: Movie[]): Movie[] {
-  const repIndex = new Map<number, number>();
-  const out: Movie[] = [];
-  for (const m of list) {
-    if (m.tmdbId == null) {
-      out.push(m);
-      continue;
-    }
-    const existing = repIndex.get(m.tmdbId);
-    if (existing == null) {
-      repIndex.set(m.tmdbId, out.length);
-      out.push(m);
-    } else if ((m.height ?? 0) > (out[existing].height ?? 0)) {
-      out[existing] = m;
-    }
-  }
-  return out;
-}
+import { resolutionName } from "../../shared/movies.js";
+/* Zusammenfassen mehrerer Fassungen gilt für alle Apps — siehe shared/movies.js. */
+export { dedupeMovies } from "../../shared/movies.js";
 
 export function formatTime(totalSeconds: number): string {
   if (!isFinite(totalSeconds) || totalSeconds < 0) totalSeconds = 0;
@@ -65,29 +45,9 @@ export function qualityLabel(path?: string | null): string | null {
   return null;
 }
 
-const TIERS: [number, string][] = [
-  [4320, "8K"],
-  [2160, "4K"],
-  [1440, "1440p"],
-  [1080, "1080p"],
-  [720, "720p"],
-  [480, "480p"],
-  [0, "SD"],
-];
-
-/** Pick a quality label from the real resolution. Uses both height and an
- *  implied "height" from the width (≈ width / (16/9)) so widescreen / cinemascope
- *  files — where the stored height is smaller than the format suggests — are
- *  still classified by their true class (e.g. 1920×800 → 1080p, not 720p). */
+/** Quality label from the real resolution (width counts too: 1920×800 is 1080p). */
 export function qualityFromDims(width?: number | null, height?: number | null): string | null {
-  const w = width ?? 0;
-  const h = height ?? 0;
-  if (w <= 0 || h <= 0) return null;
-  const effective = Math.max(h, Math.round((w * 9) / 16));
-  for (const [min, label] of TIERS) {
-    if (effective >= min - min * 0.12) return label; // 12% tolerance below each tier
-  }
-  return "SD";
+  return resolutionName(width, height);
 }
 
 /** Best available quality label: prefer the measured resolution, fall back to the

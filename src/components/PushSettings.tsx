@@ -63,7 +63,8 @@ export function PushSettings() {
       if (permission !== "granted") throw new Error("Benachrichtigungen sind nicht erlaubt. Du kannst die Berechtigung in den Browser-Einstellungen ändern.");
       const status = await invoke<PushStatus>("push_status");
       if (!status.configured || !status.publicKey) throw new Error("Geräte-Push ist am Server noch nicht eingerichtet. App-Meldungen bleiben aktiv.");
-      await navigator.serviceWorker.register("/push-sw.js");
+      // Es kann nur EINEN Service Worker für die Seite geben; er zeigt auch die Meldungen.
+      await navigator.serviceWorker.register("./sw.js");
       const registration = await navigator.serviceWorker.ready;
       let sub = await registration.pushManager.getSubscription();
       if (sub && !sameKey(sub, status.publicKey)) {

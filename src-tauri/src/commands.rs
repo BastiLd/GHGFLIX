@@ -1553,6 +1553,59 @@ pub fn export_data(state: State<AppState>, path: String) -> R<i64> {
     write_export(&conn, &path)
 }
 
+/// Mit einem Server verbunden liegen die Daten dort; der Server liefert den Export als
+/// Text, geschrieben wird er hier. Bewusst nur .json, damit der Befehl nicht zum
+/// Schreiben beliebiger Dateien taugt.
+#[tauri::command]
+pub fn save_export(path: String, data: String) -> R<()> {
+    nur_json(&path)?;
+    std::fs::write(&path, data).map_err(err)
+}
+
+/// Gegenstueck zu `save_export`: eine Export-Datei lesen und an den Server geben.
+#[tauri::command]
+pub fn read_export(path: String) -> R<String> {
+    nur_json(&path)?;
+    let laenge = std::fs::metadata(&path).map_err(err)?.len();
+    if laenge > 100 * 1024 * 1024 {
+        return Err("Diese Datei ist zu groß für einen GHGFlix-Export.".into());
+    }
+    std::fs::read_to_string(&path).map_err(err)
+}
+
+fn nur_json(path: &str) -> R<()> {
+    let ok = std::path::Path::new(path)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("json"));
+    if ok { Ok(()) } else { Err("Bitte eine .json-Datei wählen.".into()) }
+}
+
+/// Namen aller auf diesem Rechner installierten Schriften, fuer die Untertitel.
+/// Aufgerufen erst, wenn jemand die Auswahl oeffnet; danach gemerkt.
+#[tauri::command]
+pub async fn list_system_fonts() -> R<Vec<String>> {
+    static NAMEN: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    tauri::async_runtime::spawn_blocking(|| NAMEN.get_or_init(system_fonts).clone())
+        .await
+        .map_err(err)
+}
+
+fn system_fonts() -> Vec<String> {
+    let mut db = fontdb::Database::new();
+    db.load_system_fonts();
+    let mut namen: Vec<String> = db
+        .faces()
+        // Der erste Name ist der englische; so heisst die Schrift auch in mpv und CSS.
+        .filter_map(|f| f.families.first().map(|(name, _)| name.trim().to_string()))
+        // Symbolschriften ohne Buchstaben und interne Schriften (".SF NS", "@Yu Gothic")
+        // sind fuer Untertitel unbrauchbar.
+        .filter(|n| !n.is_empty() && !n.starts_with(['.', '@']))
+        .collect();
+    namen.sort_by_key(|n| n.to_lowercase());
+    namen.dedup();
+    namen
+}
+
 /// Import a JSON export: progress merges last-write-wins via TMDb coordinates,
 /// favorites are added when the item exists locally. Returns applied row count.
 #[tauri::command]

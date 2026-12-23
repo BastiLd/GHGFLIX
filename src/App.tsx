@@ -5,7 +5,7 @@ import { AccountGate } from "./components/AccountGate";
 import { useAccount } from "./lib/accounts";
 import { ServerConnection } from "./components/ServerConnection";
 import { UpdateNotice } from "./components/AppUpdates";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Fehlerfang } from "./components/Fehlerfang";
@@ -54,25 +54,23 @@ export default function App() {
   // ONE document-level horizontal-wheel handler — cannot go stale on re-renders.
   useGlobalHorizontalWheel();
 
-  // load user preferences once, then honor the configured start page
+  // Lokale Bibliothek: Einstellungen hier laden. Mit Server macht das AccountGate nach
+  // der Anmeldung.
   useEffect(() => {
-    const load=async()=>{
-    if(IS_WEB || (await loadServerConfig()).enabled)return;
-    await useUiPrefs
-      .getState()
-      .load()
-      .then(() => {
-        const p = useUiPrefs.getState();
-        if (p.startPage !== "home" && window.location.hash.replace(/^#/, "") === "/") {
-          navigate(p.startPage === "movies" ? "/movies" : p.startPage === "shows" ? "/shows" : "/list", {
-            replace: true,
-          });
-        }
-      });
-    };
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (IS_WEB) return;
+    void loadServerConfig().then((cfg) => { if (!cfg.enabled) void useUiPrefs.getState().load(); });
   }, []);
+
+  /* „Beim Start öffnen" einmal anwenden, sobald die Einstellungen da sind. Galt vorher
+     nur für die lokale Windows-Bibliothek; im Browser tat die Einstellung nichts. */
+  const startPageDone = useRef(false);
+  useEffect(() => {
+    if (startPageDone.current || !prefs.loaded || (accountsEnabled && !accountSession?.profile)) return;
+    startPageDone.current = true;
+    if (prefs.startPage !== "home" && location.pathname === "/") {
+      navigate(prefs.startPage === "movies" ? "/movies" : prefs.startPage === "shows" ? "/shows" : "/list", { replace: true });
+    }
+  }, [prefs.loaded, prefs.startPage, accountsEnabled, accountSession?.profile, location.pathname, navigate]);
 
   // The native window starts hidden (tauri.conf `visible:false`) so the user never
   // sees the transparent window flash the desktop before React paints. Reveal it

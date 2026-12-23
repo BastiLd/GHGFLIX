@@ -1,19 +1,23 @@
+import { useManagesLibrary } from "../lib/accounts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { listFavorites, listProgress, revealInExplorer, setShowWatched, setWatched, toggleFavorite } from "../lib/api";
 import { enqueueSeasonRest, playback } from "../lib/playback";
 import { quality, ratingText } from "../lib/format";
-import { backdropUrl, posterUrl } from "../lib/img";
+import { backdropUrlFor, posterUrl, posterUrlFor } from "../lib/img";
 import { useStore } from "../lib/store";
 import { useUiPrefs } from "../lib/uiPrefs";
 import type { ContinueItem, Movie, Show } from "../lib/types";
+import { isRecentlyAdded } from "../../shared/movies.js";
 import { ArtworkDialog } from "./ArtworkDialog";
 import type { IdentifyTarget } from "./IdentifyDialog";
 import { MediaCard } from "./MediaCard";
 
-const NEW_DAYS = 7;
-const isRecent = (addedAt: number) => Date.now() / 1000 - addedAt < NEW_DAYS * 86400;
+/** Kartenbreite in CSS-Pixeln (index.css / mobile-web.css). Auf dem Handy genügen damit
+ *  Bilder mit der halben Datenmenge — spürbar bei langsamem Internet. */
+const cardWidth = () => (window.matchMedia?.("(max-width: 767px)").matches ? { poster: 112, wide: 200 } : { poster: 170, wide: 330 });
+const isRecent = (addedAt: number) => isRecentlyAdded(addedAt);
 
 /** favorite + watched state from the shared react-query caches (one fetch app-wide) */
 function useCardMeta(mediaType: "movie" | "show", refId: number) {
@@ -43,6 +47,7 @@ export function MovieCardItem({
   const toast = useStore((s) => s.toast);
   const prefs = useUiPrefs();
   const [art, setArt] = useState(false);
+  const manages = useManagesLibrary();
   const { favorite, watched } = useCardMeta("movie", movie.id);
 
   const invalidate = () => {
@@ -55,7 +60,7 @@ export function MovieCardItem({
       <MediaCard
         title={movie.title}
         subtitle={movie.year ? String(movie.year) : null}
-        poster={posterUrl(movie.posterPath)}
+        poster={posterUrlFor(movie.posterPath, cardWidth().poster)}
         rating={ratingText(movie.rating)}
         quality={quality(movie)}
         progress={progress}
@@ -95,14 +100,13 @@ export function MovieCardItem({
               void toggleFavorite(profileId, "movie", movie.id).then((on) => {
                 invalidate();
                 toast(on ? "Zu Meine Liste hinzugefügt" : "Aus Meine Liste entfernt", "success");
-              }),
+              }).catch((e) => toast(String(e), "error")),
           },
-          { label: "Bild ändern", onClick: () => setArt(true) },
-          { label: "Identifizieren", onClick: () => onIdentify({ type: "movie", id: movie.id, title: movie.title }) },
-          {
-            label: "In Ordner anzeigen",
-            onClick: () => void revealInExplorer(movie.path).catch((e) => toast(String(e), "error")),
-          },
+          ...(manages ? [
+            { label: "Bild ändern", onClick: () => setArt(true) },
+            { label: "Identifizieren", onClick: () => onIdentify({ type: "movie", id: movie.id, title: movie.title }) },
+            { label: "In Ordner anzeigen", onClick: () => void revealInExplorer(movie.path).catch((e) => toast(String(e), "error")) },
+          ] : []),
         ]}
       />
       {art && (
@@ -123,6 +127,7 @@ export function ShowCardItem({ show, onIdentify }: { show: Show; onIdentify: (t:
   const toast = useStore((s) => s.toast);
   const prefs = useUiPrefs();
   const [art, setArt] = useState(false);
+  const manages = useManagesLibrary();
   const { favorite } = useCardMeta("show", show.id);
 
   return (
@@ -130,7 +135,7 @@ export function ShowCardItem({ show, onIdentify }: { show: Show; onIdentify: (t:
       <MediaCard
         title={show.title}
         subtitle={`${show.seasonCount} Staffel${show.seasonCount === 1 ? "" : "n"} · ${show.episodeCount} Folgen`}
-        poster={posterUrl(show.posterPath)}
+        poster={posterUrlFor(show.posterPath, cardWidth().poster)}
         rating={ratingText(show.rating)}
         quality={quality(show)}
         badge={!show.tmdbId && prefs.badgeUnmatched ? "Nicht erkannt" : null}
@@ -172,10 +177,12 @@ export function ShowCardItem({ show, onIdentify }: { show: Show; onIdentify: (t:
               void toggleFavorite(profileId, "show", show.id).then((on) => {
                 qc.invalidateQueries({ queryKey: ["favorites"] });
                 toast(on ? "Zu Meine Liste hinzugefügt" : "Aus Meine Liste entfernt", "success");
-              }),
+              }).catch((e) => toast(String(e), "error")),
           },
-          { label: "Bild ändern", onClick: () => setArt(true) },
-          { label: "Identifizieren", onClick: () => onIdentify({ type: "show", id: show.id, title: show.title }) },
+          ...(manages ? [
+            { label: "Bild ändern", onClick: () => setArt(true) },
+            { label: "Identifizieren", onClick: () => onIdentify({ type: "show", id: show.id, title: show.title }) },
+          ] : []),
         ]}
       />
       {art && (
@@ -191,7 +198,7 @@ export function ShowCardItem({ show, onIdentify }: { show: Show; onIdentify: (t:
 
 export function ContinueCardItem({ item, onRemove }: { item: ContinueItem; onRemove?: () => void }) {
   const navigate = useNavigate();
-  const poster = backdropUrl(item.backdropPath, "w780") ?? posterUrl(item.posterPath, "w500");
+  const poster = backdropUrlFor(item.backdropPath, cardWidth().wide) ?? posterUrl(item.posterPath, "w500");
   return (
     <MediaCard
       wide

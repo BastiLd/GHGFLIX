@@ -10,6 +10,9 @@ export interface AccountSession {account:{id:number;email:string;isAdmin:boolean
 export const useAccount = create<{session:AccountSession|null;enabled:boolean;setSession:(s:AccountSession|null)=>void}>(set=>({
   session:null,enabled:IS_WEB,setSession:session=>set({session}),
 }));
+/** Darf diese Person die Mediathek verwalten (Bilder, Zuordnung, Nummern, Ordner)? Der
+ *  Server lehnt das für alle außer dem Besitzer ab — dann gehören die Knöpfe auch nicht hin. */
+export const useManagesLibrary = () => useAccount((a) => !a.session || (a.session.account.isAdmin && !a.session.profile?.is_child));
 export async function connectAccounts() {
   let base='';
   if(!IS_WEB){

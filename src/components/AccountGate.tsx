@@ -38,11 +38,14 @@ export function AccountGate({children}:{children:React.ReactNode}) {
       }catch(e){if(active){setError((e as Error).message);setStage('error');}}
     };
     void load();
-    const expired=()=>{setAccountToken('');useAccount.getState().setSession(null);setStage('account');setMode('login');setPassword('');setRepeat('');setServerPassword('');setSetupKey('');qc.clear();void destroy().catch(()=>{});usePlayback.getState().clearQueue();usePlayback.setState({mini:null,handoff:false,expandTo:null,mpvInited:false});};
-    window.addEventListener('ghgflix:account-required',expired);
+    const expired=()=>{setAccountToken('');useAccount.getState().setSession(null);setMode('login');setPassword('');setRepeat('');setServerPassword('');setSetupKey('');qc.clear();void destroy().catch(()=>{});usePlayback.getState().clearQueue();usePlayback.setState({mini:null,handoff:false,expandTo:null,mpvInited:false});};
+    // Neu prüfen statt gleich die Anmeldung zu zeigen: Nach „Alle Geräte abmelden" fehlt auch
+    // der Serverzugang. Dann endete jede richtige Anmeldung mit „unauthorized".
+    const accountExpired=()=>{expired();setRetry(n=>n+1);};
+    window.addEventListener('ghgflix:account-required',accountExpired);
     const serverExpired=()=>{expired();setStage('server');};
     window.addEventListener('ghgflix:unauthorized',serverExpired);
-    return()=>{active=false;window.removeEventListener('ghgflix:account-required',expired);window.removeEventListener('ghgflix:unauthorized',serverExpired);};
+    return()=>{active=false;window.removeEventListener('ghgflix:account-required',accountExpired);window.removeEventListener('ghgflix:unauthorized',serverExpired);};
   },[retry,qc]);
   useEffect(()=>{
     if(!session||!enabled)return;
@@ -69,7 +72,11 @@ export function AccountGate({children}:{children:React.ReactNode}) {
       const data=await accountRequest('/api/accounts/'+mode,{email,password,setupKey,serverPassword},'POST',true);
       acceptSession(data);qc.clear();usePlayback.getState().clearQueue();setPassword('');setRepeat('');setSetupKey('');setServerPassword('');setStage('ready');navigate('/profiles',{replace:true});
       void useUiPrefs.getState().load();
-    }catch(e){setError((e as Error).message);}finally{setBusy(false);}
+    }catch(e){
+      const {status,code}=e as {status?:number;code?:string};
+      if(stage!=='server'&&status===401&&!code){setStage('server');setPassword('');setError('Der Serverzugang ist abgelaufen. Bitte zuerst das Server-Passwort eingeben.');}
+      else setError((e as Error).message);
+    }finally{setBusy(false);}
   };
   if(stage==='ready' && (!enabled||session)) {
     if(enabled&&!session?.profile) return <Profiles/>;
