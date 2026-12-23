@@ -15,9 +15,8 @@
  *
  * WAS UNTERSTÜTZT WIRD
  * Byte-Modus mit Fehlerkorrektur der Stufe M (etwa 15 % Wiederherstellung),
- * Versionen 1 bis 10, also bis 213 Zeichen. Für Adressen wie
- * „http://192.168.68.157:8484/koppeln?code=K7M2QX" reicht das mit großem
- * Abstand — die sind selten länger als 60 Zeichen.
+ * Versionen 1 bis 10, also bis 213 Zeichen. Die Kopplung braucht rund 50, die
+ * Google-Anmeldung 85 bis 105, Links auf Beiträge in den Kanälen oft mehr.
  *
  * AUFBAU (für alle, die es nachvollziehen wollen)
  *   1. Daten in Bits umwandeln (Modusanzeige, Länge, Nutzdaten, Füllbytes)
@@ -118,6 +117,16 @@ const AUSRICHTUNG = {
 const FORMAT_M = [
   0x5412, 0x5125, 0x5E7C, 0x5B4B, 0x45F9, 0x40CE, 0x4F97, 0x4AA0,
 ];
+
+/**
+ * Ab Version 7 (107 Zeichen) steht die Versionsnummer zweimal im Raster, mit BCH(18,6)
+ * gesichert. Hier fehlte sie: Der Code sah richtig aus, aber kein Handy konnte ihn lesen.
+ */
+function versionsBits(version) {
+  let rest = version << 12;
+  for (let i = 17; i >= 12; i--) if ((rest >> i) & 1) rest ^= 0x1f25 << (i - 12);
+  return (version << 12) | rest;
+}
 
 /** Text nach UTF-8-Bytes. */
 function utf8Bytes(text) {
@@ -277,6 +286,16 @@ export function qrErzeugen(text) {
     if (raster[groesse - 1 - i][8] === null) { belegt[groesse - 1 - i][8] = true; raster[groesse - 1 - i][8] = false; }
   }
 
+  // Versionsangabe: 6×3 Felder oben rechts und 3×6 unten links, neben den Suchmustern
+  if (version >= 7) {
+    const angabe = versionsBits(version);
+    for (let i = 0; i < 18; i++) {
+      const lang = Math.floor(i / 3), kurz = groesse - 11 + (i % 3), bit = ((angabe >> i) & 1) === 1;
+      setzeFest(lang, kurz, bit);
+      setzeFest(kurz, lang, bit);
+    }
+  }
+
   /* ── 5) Daten im Zickzack einschreiben ─────────────────────────────── */
   let bitNr = 0;
   const gesamtBits = endBytes.length * 8;
@@ -324,6 +343,7 @@ export function qrErzeugen(text) {
     merke(0, 0, 9, 9);
     merke(0, groesse - 8, 9, 8);
     merke(groesse - 8, 0, 8, 9);
+    if (version >= 7) { merke(0, groesse - 11, 6, 3); merke(groesse - 11, 0, 3, 6); }
     for (let i = 0; i < groesse; i++) { merker[6][i] = true; merker[i][6] = true; }
     for (const z of mitten) for (const s of mitten) {
       if ((z <= 8 && s <= 8) || (z <= 8 && s >= groesse - 9) || (z >= groesse - 9 && s <= 8)) continue;

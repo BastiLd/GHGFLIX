@@ -69,7 +69,7 @@ export function installFixtures() {
     // Kopplung und Google-Anmeldung zeigen am Fernseher einen QR-Code und warten dann auf das Handy
     else if (p === "/api/pair/start") data = { code: "K7M4XP", abholToken: "x".repeat(64) };
     else if (p === "/api/pair/check") data = { status: "offen" };
-    else if (p === "/api/accounts/google/start") data = { url: `${location.origin}/api/accounts/google/begin?flow=${"f".repeat(64)}`, id: "g1" };
+    else if (p === "/api/accounts/google/start") data = { url: `${location.origin}/api/accounts/google/go?id=${"k3Jx_Qz7".repeat(4)}`, id: "g1" };
     else if (p === "/api/accounts/google/check") data = { state: "pending" };
     else if (p === "/api/accounts/me" && schalter.has("abgemeldet")) return new Response(JSON.stringify({ error: "Bitte anmelden.", code: "account_required" }), { status: 401 });
     else if(p==='/api/accounts/me')data={account:{id:1,email:'preview@example.test',isAdmin:true},profile:{id:1,name:'Alex',avatar:null,is_child:0,max_age:12}};

@@ -13,6 +13,10 @@
  * Text heraus und sind die Syndrome null, ist der Code nach ISO/IEC 18004
  * korrekt — unabhängig davon, ob er „richtig aussieht".
  *
+ * Der Leser hier ist allerdings selbst gebaut und kann denselben Irrtum enthalten: Die
+ * Versionsangabe fehlte lange in beiden, und der Test blieb grün. Deshalb liest
+ * qr-leser.test.jsx dieselben Codes zusätzlich mit einem fremden Programm.
+ *
  * Aufruf:
  *   cd mobile
  *   node test/qr.test.mjs
@@ -72,6 +76,7 @@ function qrLesen({ groesse: n, punkte: m, version, maske }) {
   merke(0, 0, 9, 9);
   merke(0, n - 8, 9, 8);
   merke(n - 8, 0, 8, 9);
+  if (version >= 7) { merke(0, n - 11, 6, 3); merke(n - 11, 0, 3, 6); }   // Versionsangabe
   for (let i = 0; i < n; i++) { belegt[6][i] = true; belegt[i][6] = true; }
   const mitten = AUSRICHTUNG[version];
   for (const z of mitten) for (const s of mitten) {
