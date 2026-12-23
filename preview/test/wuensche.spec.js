@@ -257,6 +257,10 @@ test("TV: QR-Codes liegen ganz auf dem Schirm, samt dem Knopf daneben", async ({
   await start(page, "", { width: 960, height: 540 }, "tv"); await page.getByRole("button", { name: "Account & Profile" }).click();
   await page.getByText("Alex bearbeiten").click(); await taste(page, "ArrowRight"); await bis(/Speichern/, "ArrowDown", 12);
   await ganzZuSehen("Profilbild am Handy"); await page.screenshot({ path: "evidence/tv-profilbild.png" });
+
+  await start(page, "", { width: 960, height: 540 }, "tv"); await page.getByRole("button", { name: "Kanäle", exact: true }).click(); await page.getByText("Alle Beiträge").click(); await page.getByText("Wie weit ist es bis zum Mond?").click();
+  await expect(code).toBeAttached(); await taste(page, "ArrowRight"); await bis(/Beitrag öffnen/, "ArrowDown", 12);
+  await ganzZuSehen("Beitrag am Handy öffnen"); await page.screenshot({ path: "evidence/tv-beitrag.png" });
 });
 
 test("TV: Die Auswahl bleibt auf Formularen im Bild, auch weiter unten", async ({ page }) => {

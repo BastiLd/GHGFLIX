@@ -31,6 +31,8 @@ const invoke = (befehl, body) => ({
   movie_versions: body.id === 2 ? [{ id: 2, width: 1920, height: 1080 }, { id: 2002, width: 1280, height: 720 }] : [],
   tmdb_extras: { cast: ["Mara Lindt", "Jonas Berg", "Ada Winter", "Elif Kaya"].map((name, i) => ({ id: i, name, character: ["Kapitänin", "Funker", "Ärztin", "Lotsin"][i] })), trailers: [] },
   tmdb_videos: [], show_extras: [],
+  feed_groups: [{ id: "g1", name: "Wissen", abos: 1, ungelesen: 1 }], feeds_list: [{ id: "f1", titel: "Labor", gruppeIds: ["g1"], benachrichtigen: true }], feed_unread: 1, get_setting: null,
+  feed_items: [{ id: "i1", titel: "Wie weit ist es bis zum Mond?", feedId: "f1", feedTitel: "Labor", gelesen: false, istShort: false, bild: image("x:3", "w1280"), beschreibung: "Eine kurze Reise mit Umwegen. ".repeat(6), url: "https://www.youtube.com/watch?v=abcdefghijk" }],
 })[befehl] ?? null;
 let favorites = [{ mediaType: "movie", refId: 2 }, { mediaType: "show", refId: 101 }];
 let progress = [{ mediaType: "movie", refId: 1, position: schalter.get("weiter") ? 40 : 12, duration: 90, watched: false, updatedAt: 1 },
