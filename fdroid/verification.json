@@ -10,11 +10,11 @@
       24
     ]
   },
-  "v2IndexTimestamp": 1798028726000,
+  "v2IndexTimestamp": 1798099641000,
   "v1SignatureVerified": true,
   "v2EntrySignatureAndIndexHashVerified": true,
   "wrongFingerprintRejected": true,
   "tamperedIndexRejected": true,
-  "sourceCommit": "290b9ca47642fc2f42caa847cfa3895870613b45",
+  "sourceCommit": "8fe8bfcada95b00d3118145aa33594bb1efe3a6a",
   "url": "https://bastild.github.io/GHGFLIX/fdroid/repo"
 }
