@@ -2,15 +2,15 @@
   "fingerprint": "EE36538C170E4D826AF962FE1211F86731370D62B85387E128FAFAA14B92B5C3",
   "versions": {
     "com.bastild.ghgflix": [
-      21,
-      24
+      24,
+      25
     ],
     "com.bastild.ghgflix.tv": [
-      21,
-      24
+      24,
+      25
     ]
   },
-  "v2IndexTimestamp": 1798101459000,
+  "v2IndexTimestamp": 1798104929000,
   "v1SignatureVerified": true,
   "v2EntrySignatureAndIndexHashVerified": true,
   "wrongFingerprintRejected": true,
