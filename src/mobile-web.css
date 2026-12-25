@@ -20,7 +20,6 @@
 .avatar-background legend { margin-bottom: 8px; color: #b5b5c7; }
 .avatar-background label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
 .avatar-background input[type=radio] { accent-color: #e50914; }
-.avatar-background input[type=color] { width: 36px; height: 32px; padding: 2px; border: 1px solid #545562; border-radius: 6px; background: transparent; cursor: pointer; }
 .avatar-crop-footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
 .avatar-reset { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #b5b5c7; }
 @media (max-width: 480px) {
@@ -141,6 +140,12 @@
   body.web-app .ghg-media-row .media-card { width: 108px; }
   body.web-app .ghg-media-row .media-card-wide { width: 192px; }
   body.web-app .ghg-media-row .text-sm { font-size: 12px; }
+  /* Raster füllt die Breite. Mit festen Kartenbreiten blieb rechts ein leerer Streifen. */
+  .ghg-grid { gap: 12px; }
+  .ghg-grid > .media-card { width: calc((100% - 12px) / 2); }
+  .cards-sm .ghg-grid > .media-card { width: calc((100% - 24px) / 3); }
+  /* Meldungen lagen auf der Navigation und verdeckten „Mehr". */
+  body.web-app .ghg-toasts { left: 14px; right: 14px; bottom: calc(76px + env(safe-area-inset-bottom)); }
   body.web-app .mobile-navigation svg { width: 21px; height: 21px; }
   .mobile-detail-actions summary { padding: 10px 0; font-size: 12px; }
   .touch-control-row { display: flex; flex-direction: column; gap: 4px; }

@@ -32,8 +32,9 @@ export function ContextMenu() {
 
   return (
     <div
-      className="fixed z-[300] w-56 bg-ghg-elevated border border-ghg-line rounded-lg shadow-2xl overflow-hidden py-1 pop-in"
-      style={{ left, top }}
+      className="fixed z-[300] w-56 bg-ghg-elevated border border-ghg-line rounded-lg shadow-2xl overflow-hidden py-1 pop-in fx-menu"
+      // Das Menü wächst aus der Stelle, an der getippt wurde.
+      style={{ left, top, transformOrigin: `${x - left}px ${y - top}px` }}
       onContextMenu={(e) => e.preventDefault()}
     >
       {items.map((it, i) =>

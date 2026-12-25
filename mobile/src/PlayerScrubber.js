@@ -2,6 +2,7 @@ import React, { useRef, useState } from "react";
 import { Image, Text, View } from "react-native";
 import { fmtZeit } from "./bausteine.js";
 import { st } from "./stile.js";
+import { Auftritt, Feder } from "./bewegung.js";
 
 export function PlayerScrubber({ position, duration, onSeek, onDragging, onPreview, sprite, spriteUrl, focused }) {
   const [width, setWidth] = useState(0), [target, setTarget] = useState(null), [imageFailed, setImageFailed] = useState(false);
@@ -21,11 +22,11 @@ export function PlayerScrubber({ position, duration, onSeek, onDragging, onPrevi
   const previewW = Math.min(160, Math.max(80, width)), scale = validSprite ? previewW / sprite.tileWidth : 1;
   const tile = validSprite ? Math.max(0, Math.min(sprite.count-1, Math.floor(shown / sprite.interval))) : 0;
   return <View style={{ flex: 1, minWidth: 45 }}>
-    {target != null && <View pointerEvents="none" style={{ position: "absolute", bottom: 40, width: previewW, left: Math.max(0, Math.min(width-previewW, width*ratio-previewW/2)), padding: 4, borderRadius: 8, backgroundColor: "#17171f", alignItems: "center" }}>
+    {target != null && <Auftritt von="gross" weg={12} pointerEvents="none" style={{ position: "absolute", bottom: 40, width: previewW, left: Math.max(0, Math.min(width-previewW, width*ratio-previewW/2)), padding: 4, borderRadius: 8, backgroundColor: "#17171f", alignItems: "center" }}>
       {validSprite && <View style={{ width: previewW, height: sprite.tileHeight*scale, overflow: "hidden" }}><Image source={{ uri: spriteUrl }} resizeMode="stretch" onError={() => setImageFailed(true)} style={{ position: "absolute", width: sprite.cols*previewW, height: sprite.rows*sprite.tileHeight*scale, left: -(tile%sprite.cols)*previewW, top: -Math.floor(tile/sprite.cols)*sprite.tileHeight*scale }}/></View>}
       <Text style={{ color: "white", fontWeight: "700", fontVariant: ["tabular-nums"], padding: 4 }}>{fmtZeit(shown)}</Text>
       {!validSprite && <Text style={{ color: "#bbb", fontSize: 10 }}>Keine Bildvorschau verfügbar</Text>}
-    </View>}
+    </Auftritt>}
     <View testID="player-zeitleiste" accessible focusable={false} accessibilityRole="adjustable" accessibilityLabel="Wiedergabeposition"
       accessibilityValue={{ min: 0, max: duration || 0, now: shown, text: fmtZeit(shown) }}
       accessibilityActions={[{ name: "increment", label: "10 Sekunden vor" }, { name: "decrement", label: "10 Sekunden zurück" }]}
@@ -38,7 +39,7 @@ export function PlayerScrubber({ position, duration, onSeek, onDragging, onPrevi
       style={{ minHeight: 44, justifyContent: "center", touchAction: "none" }}>
       <View pointerEvents="none" style={st.balkenSpur}>
         <View style={[st.balkenVoll, { width: `${ratio*100}%` }]}/>
-        <View style={[st.balkenGriff, { left: `${ratio*100}%`, transform: [{ scale: focused || target != null ? 1.35 : 1 }] }]}/>
+        <Feder zu={target != null ? 1.7 : focused ? 1.35 : 1} style={[st.balkenGriff, { left: `${ratio*100}%` }]}/>
       </View>
     </View>
   </View>;

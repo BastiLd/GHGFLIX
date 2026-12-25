@@ -104,7 +104,7 @@ export default function MovieDetail() {
           {resume && prog.data && prog.data.durationSec > 0 && (
             <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-black/60">
               <div
-                className="h-full bg-ghg-red"
+                className="fx-grow h-full bg-ghg-red"
                 style={{ width: `${Math.min(100, (prog.data.positionSec / prog.data.durationSec) * 100)}%` }}
               />
             </div>
@@ -165,7 +165,7 @@ export default function MovieDetail() {
             <Button onClick={() => navigate(`/play/movie/${m.id}`)}>
               <Play className="w-4 h-4 fill-white" /> {resume ? "Fortsetzen" : "Abspielen"}
             </Button>
-            <Button variant="ghost" onClick={toggleFav}>
+            <Button variant="ghost" onClick={toggleFav} on={isFav}>
               {isFav ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />} Meine Liste
             </Button>
             <DetailActions>

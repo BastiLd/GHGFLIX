@@ -6,7 +6,7 @@ type Props = { settings: GestureSettings; identity: string; touchLayout: boolean
   onTap(): void; onSeek(seconds: number): void; onRate(rate: number): void; onVolume(value: number): void };
 export function usePlayerTouch(p: Props) {
   const latest = useRef(p); latest.current = p;
-  const [hud, setHud] = useState<string|null>(null), [dim, setDim] = useState(1);
+  const [hud, setHud] = useState<string|null>(null), [dim, setDim] = useState(1), [seek, setSeek] = useState<{id:number;by:number}|null>(null);
   const dimRef = useRef(1), volumeRef = useRef(p.volume), heldRate = useRef<number|null>(null);
   volumeRef.current = p.volume;
   const suppressMouseUntil = useRef(0), active = useRef<number|null>(null);
@@ -15,7 +15,7 @@ export function usePlayerTouch(p: Props) {
   const engine = useRef<ReturnType<typeof createPlayerGestures>|null>(null);
   if (!engine.current) engine.current = createPlayerGestures({
     settings: () => latest.current.settings, canHold: () => latest.current.playing,
-    onTap: () => latest.current.onTap(), onSeek: s => { latest.current.onSeek(s); flash(`${s>0?"+":"−"}${Math.abs(s)} Sek`); },
+    onTap: () => latest.current.onTap(), onSeek: s => { latest.current.onSeek(s); setSeek(v => ({ id: (v?.id ?? 0) + 1, by: s })); flash(`${s>0?"+":"−"}${Math.abs(s)} Sek`); },
     onHold: on => {
       if (on) { heldRate.current = latest.current.speed; latest.current.onRate(latest.current.settings.holdRate); setHud(`${latest.current.settings.holdRate}× · zum Beenden loslassen`); }
       else if (heldRate.current != null) { latest.current.onRate(heldRate.current); heldRate.current = null; setHud(null); }
@@ -39,7 +39,7 @@ export function usePlayerTouch(p: Props) {
     e.currentTarget.setPointerCapture(e.pointerId);
     const r = e.currentTarget.getBoundingClientRect(); engine.current?.start(e.clientX-r.left,e.clientY-r.top,r.width,r.height);
   };
-  return { hud, dim, ignoreMouse: () => active.current != null || Date.now()<suppressMouseUntil.current, bind: {
+  return { hud, dim, seek, ignoreMouse: () => active.current != null || Date.now()<suppressMouseUntil.current, bind: {
     onPointerDown: start,
     onPointerMove: (e: PointerEvent<HTMLDivElement>) => { if(active.current!==e.pointerId)return; const r=e.currentTarget.getBoundingClientRect(); engine.current?.move(e.clientX-r.left,e.clientY-r.top); },
     onPointerUp: (e: PointerEvent<HTMLDivElement>) => { if(active.current!==e.pointerId)return; suppressMouseUntil.current=Date.now()+800; active.current=null; engine.current?.end(); },

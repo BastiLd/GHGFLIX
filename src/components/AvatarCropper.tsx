@@ -1,3 +1,4 @@
+import { ColorPicker } from "./ColorPicker";
 import { useEffect, useRef, useState } from 'react';
 import { Minus, Plus, RotateCcw } from 'lucide-react';
 import { Button } from './ui';
@@ -73,7 +74,7 @@ export function AvatarCropper({ image, onApply, onCancel }: {
     <fieldset className="avatar-background"><legend>Hintergrund</legend>
       <label><input type="radio" name="avatar-background" checked={crop.transparent} onChange={() => setCrop(c => ({ ...c, transparent: true }))}/>Transparent</label>
       <label><input type="radio" name="avatar-background" checked={!crop.transparent} onChange={() => setCrop(c => ({ ...c, transparent: false }))}/>Farbe</label>
-      <input type="color" aria-label="Hintergrundfarbe" value={crop.color} onChange={e => setCrop(c => ({ ...c, color: e.target.value, transparent: false }))}/>
+      <ColorPicker label="Hintergrundfarbe" align="start" value={crop.color} onChange={color => setCrop(c => ({ ...c, color, transparent: false }))}/>
     </fieldset>
     <div className="avatar-crop-footer"><button type="button" className="avatar-reset" onClick={() => setCrop(INITIAL)}><RotateCcw size={15}/>Zurücksetzen</button>
       <div className="flex gap-2"><Button variant="ghost" onClick={onCancel}>Abbrechen</Button><Button disabled={!preview} onClick={() => onApply(preview)}>Übernehmen</Button></div>

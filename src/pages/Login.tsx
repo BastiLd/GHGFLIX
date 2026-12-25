@@ -5,7 +5,7 @@ import { useStore } from "../lib/store";
 import {
   countLocalProgress, ensureCloudProfile, getSession, isConfigured, signIn, signUp, startSupabaseSync, syncNow,
 } from "../lib/supabase";
-import { Button, Modal, Spinner, TextInput } from "../components/ui";
+import { Button, Glide, Modal, Spinner, TextInput } from "../components/ui";
 
 export default function Login() {
   const navigate = useNavigate();
@@ -87,22 +87,23 @@ export default function Login() {
           </div>
         ) : (
           <div className="bg-ghg-surface border border-ghg-line rounded-2xl p-6 space-y-4">
-            <div className="flex gap-1 bg-ghg-bg2 rounded-lg p-1">
+            <Glide className="flex gap-1 bg-ghg-bg2 rounded-lg p-1">
               {(["in", "up"] as const).map((m) => (
                 <button
                   key={m}
+                  aria-pressed={mode === m}
                   onClick={() => {
                     setMode(m);
                     setMsg(null);
                   }}
                   className={`flex-1 py-1.5 rounded-md text-sm font-semibold transition ${
-                    mode === m ? "bg-ghg-red text-white" : "text-ghg-muted hover:text-ghg-text"
+                    mode === m ? "text-white" : "text-ghg-muted hover:text-ghg-text"
                   }`}
                 >
                   {m === "in" ? "Anmelden" : "Registrieren"}
                 </button>
               ))}
-            </div>
+            </Glide>
 
             {msg && (
               <div

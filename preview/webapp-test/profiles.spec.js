@@ -21,7 +21,8 @@ test('Profilname und privates Bild erscheinen in zweitem Browser',async({page,br
       return {corner:[...ctx.getImageData(0,0,1,1).data],empty:[...ctx.getImageData(128,24,1,1).data]};
     });
     await expect.poll(async()=>(await pixels()).empty[3]).toBe(0);
-    await page.getByLabel('Hintergrundfarbe',{exact:true}).fill('#35a7ff');
+    await page.getByRole('button',{name:/^Hintergrundfarbe: /}).click();
+    await page.getByRole('textbox',{name:'Hintergrundfarbe',exact:true}).fill('#35a7ff');await page.getByRole('textbox',{name:'Hintergrundfarbe',exact:true}).press('Enter');
     await expect.poll(async()=>(await pixels()).empty).toEqual([53,167,255,255]);
     expect((await pixels()).corner[3]).toBe(0);
     await page.screenshot({path:`preview/evidence/avatar-crop-${info.project.name}.png`});

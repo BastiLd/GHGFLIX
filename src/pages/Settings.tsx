@@ -50,13 +50,14 @@ import {
 } from "../lib/api";
 import { comboFromEvent, comboHasKey, comboLabel } from "../lib/keys";
 import { useStore } from "../lib/store";
-import { applyAccent, loadAccent, useUiPrefs, type UiPrefs } from "../lib/uiPrefs";
+import { setCustomAccent, shownAccent } from "../lib/themes";
+import { useUiPrefs, type UiPrefs } from "../lib/uiPrefs";
 import {
   getSession, reinitSupabase, signOut, startSupabaseSync, supabaseSyncHealth, syncNow, type SyncHealth,
 } from "../lib/supabase";
 import { setTvModePref, tvModePref } from "../lib/tvMode";
 import { ServerConnection } from "../components/ServerConnection";
-import { Button, InfoButton, Modal, Spinner, TextInput } from "../components/ui";
+import { Button, Glide, InfoButton, Modal, Spinner, TextInput } from "../components/ui";
 import { ThemeStore } from "../components/ThemeStore";
 import { ColorPicker } from "../components/ColorPicker";
 import { PlayerSettingsEditor } from "../components/PlayerSettingsEditor";
@@ -199,7 +200,7 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <div className="bg-ghg-surface border border-ghg-line rounded-2xl p-6 mb-6">
+    <div data-fx="in" className="fx-light bg-ghg-surface border border-ghg-line rounded-2xl p-6 mb-6">
       <h2 className="text-lg font-bold flex items-center gap-1.5">
         {title}
         {info && <InfoButton>{info}</InfoButton>}
@@ -220,7 +221,7 @@ function PrefToggle({ k, label }: { k: keyof UiPrefs; label: string }) {
         type="checkbox"
         checked={value}
         onChange={(e) => setPref(k, e.target.checked as never)}
-        className="w-4 h-4 accent-ghg-red"
+        className="fx-switch"
       />
       <span className="text-sm">{label}</span>
     </label>
@@ -315,7 +316,7 @@ function ToolRow({ name, status }: { name: string; status?: { path?: string | nu
 function AppearanceSection({ actions }: { actions?: ReactNode }) {
   const toast = useStore((s) => s.toast);
   const [showTheme, setShowTheme] = useState(false);
-  const [accent, setAccent] = useState<string>(() => loadAccent() ?? "#e50914");
+  const [accent, setAccent] = useState<string>(shownAccent);
   return (
     <Section title="Darstellung" desc="Theme, Kartengröße, Animationen und Info-Badges. Änderungen gelten sofort. Logo und Marke bleiben in jedem Theme im GHGFlix-Rot.">
       <div className="flex gap-2 flex-wrap mb-4">
@@ -326,17 +327,19 @@ function AppearanceSection({ actions }: { actions?: ReactNode }) {
         <PrefSelect k="cardSize" label="Kartengröße" options={[["sm", "Klein"], ["md", "Mittel"], ["lg", "Groß"]]} />
         <PrefNumber k="fontScale" label="Schriftgröße / UI-Zoom (%)" min={80} max={130} step={5} />
         <PrefNumber k="toastSec" label="Hinweis-Dauer (Sek.)" min={2} max={15} />
-        <div className="flex-1 min-w-40">
+        {/* Eigene Zeile: Geöffnet braucht der Farbwähler die ganze Breite. Neben den
+            Zahlenfeldern ragte er am Handy aus der Karte und verdeckte sie. */}
+        <div className="basis-full">
           <span className="text-xs uppercase tracking-wide text-ghg-muted">Akzentfarbe</span>
-          <div className="flex items-center gap-2">
-            <ColorPicker label="Akzentfarbe" value={accent} onChange={(c) => { setAccent(c); applyAccent(c); }} />
+          <div className="flex items-start flex-wrap gap-3 mt-1">
+            <ColorPicker label="Akzentfarbe" align="start" value={accent} onChange={(c) => { setAccent(c); setCustomAccent(c); }} />
             <button
               onClick={() => {
-                applyAccent(null);
-                setAccent("#e50914");
+                setCustomAccent(null);
+                setAccent(shownAccent());
                 toast("Akzentfarbe zurückgesetzt", "info");
               }}
-              className="text-xs text-ghg-muted hover:text-ghg-text underline"
+              className="text-xs text-ghg-muted hover:text-ghg-text underline min-h-11 px-1"
             >
               Zurücksetzen
             </button>
@@ -353,7 +356,7 @@ function AppearanceSection({ actions }: { actions?: ReactNode }) {
         <PrefToggle k="sidebarCompact" label="Kompakte Seitenleiste (nur Icons)" />
         <PrefToggle k="greeting" label="Begrüßung auf der Startseite" />
       </div>
-      <ThemeStore open={showTheme} onClose={() => setShowTheme(false)} />
+      <ThemeStore open={showTheme} onClose={() => { setShowTheme(false); setAccent(shownAccent()); }} />
     </Section>
   );
 }
@@ -768,7 +771,7 @@ function FullSettings() {
       </div>
 
       {/* tab bar */}
-      <div className="flex gap-1.5 flex-wrap mb-6 border-b border-ghg-line pb-3">
+      <Glide soft className="flex gap-1.5 flex-wrap mb-6 border-b border-ghg-line pb-3">
         {([['App',['allgemein','wiedergabe','intro']],['Mediathek & Server',['bibliothek','erkennung','tmdb','konto']],['Erweitert',['leistung','werkzeuge']]] as const).map(([label,ids])=><div key={label} className="w-full">
         <p className="text-xs text-ghg-muted mb-2 mt-2">{label}</p><div className="flex flex-wrap gap-1">
         {TABS.filter(t=>(ids as readonly string[]).includes(t.id)).map((t) => {
@@ -777,10 +780,11 @@ function FullSettings() {
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
+              aria-pressed={active}
               className={
                 "flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold transition border " +
                 (active
-                  ? "bg-ghg-red/15 text-ghg-red border-ghg-red/30"
+                  ? "text-ghg-red border-transparent"
                   : "text-ghg-muted hover:text-ghg-text hover:bg-ghg-surface2 border-transparent")
               }
             >
@@ -789,7 +793,7 @@ function FullSettings() {
             </button>
           );
         })}</div></div>)}
-      </div>
+      </Glide>
 
       {tab === "allgemein" && (
         <>
@@ -1178,15 +1182,15 @@ function FullSettings() {
             </label>
           </div>
           <label className="flex items-center gap-3 mb-3 cursor-pointer">
-            <input type="checkbox" checked={perfMode} onChange={(e) => setPerfMode(e.target.checked)} className="w-4 h-4 accent-ghg-red" />
+            <input type="checkbox" checked={perfMode} onChange={(e) => setPerfMode(e.target.checked)} className="fx-switch" />
             <span className="text-sm">Leistungsmodus für schwächere PCs (minimal weniger Bildqualität, deutlich flüssiger)</span>
           </label>
           <label className="flex items-center gap-3 mb-3 cursor-pointer">
-            <input type="checkbox" checked={smoothing} onChange={(e) => setSmoothing(e.target.checked)} className="w-4 h-4 accent-ghg-red" />
+            <input type="checkbox" checked={smoothing} onChange={(e) => setSmoothing(e.target.checked)} className="fx-switch" />
             <span className="text-sm">Laufruhe-Modus (synchronisiert Bilder mit dem Monitor – nur bei Mikro-Rucklern aktivieren)</span>
           </label>
           <label className="flex items-center gap-3 mb-4 cursor-pointer">
-            <input type="checkbox" checked={mpvUserConfig} onChange={(e) => setMpvUserConfig(e.target.checked)} className="w-4 h-4 accent-ghg-red" />
+            <input type="checkbox" checked={mpvUserConfig} onChange={(e) => setMpvUserConfig(e.target.checked)} className="fx-switch" />
             <span className="text-sm">Eigene mpv.conf zulassen (Experten — kann Bild/Ton-Einstellungen der App überschreiben)</span>
           </label>
           <Button onClick={savePerformance}>Speichern</Button>
@@ -1267,7 +1271,7 @@ function FullSettings() {
                   setAutoScan(e.target.checked);
                   await setSetting("auto_scan", e.target.checked ? "on" : "off");
                 }}
-                className="w-4 h-4 accent-ghg-red"
+                className="fx-switch"
               />
               <span className="text-sm">Beim Start automatisch scannen</span>
             </label>
@@ -1279,7 +1283,7 @@ function FullSettings() {
                   setWatchFs(e.target.checked);
                   await setSetting("watch_fs", e.target.checked ? "on" : "off");
                 }}
-                className="w-4 h-4 accent-ghg-red"
+                className="fx-switch"
               />
               <span className="text-sm">Ordner live überwachen (neue Dateien automatisch erkennen)</span>
             </label>
@@ -1365,7 +1369,7 @@ function FullSettings() {
           }
         >
           <label className="flex items-center gap-3 mb-4 cursor-pointer">
-            <input type="checkbox" checked={autoMatch} onChange={(e) => setAutoMatch(e.target.checked)} className="w-4 h-4 accent-ghg-red" />
+            <input type="checkbox" checked={autoMatch} onChange={(e) => setAutoMatch(e.target.checked)} className="fx-switch" />
             <span className="text-sm">Beim Scan automatisch mit TMDb zuordnen (empfohlen)</span>
           </label>
           <div className="flex gap-2 flex-wrap items-center">
@@ -1894,11 +1898,11 @@ function SupabaseServerSection() {
 
       <div className="flex gap-6 mb-4">
         <label className="flex items-center gap-2 cursor-pointer">
-          <input type="checkbox" checked={push} onChange={(e) => setPush(e.target.checked)} className="w-4 h-4 accent-ghg-red" />
+          <input type="checkbox" checked={push} onChange={(e) => setPush(e.target.checked)} className="fx-switch" />
           <span className="text-sm">Senden (Server → Cloud)</span>
         </label>
         <label className="flex items-center gap-2 cursor-pointer">
-          <input type="checkbox" checked={pull} onChange={(e) => setPull(e.target.checked)} className="w-4 h-4 accent-ghg-red" />
+          <input type="checkbox" checked={pull} onChange={(e) => setPull(e.target.checked)} className="fx-switch" />
           <span className="text-sm">Empfangen (Cloud → Server)</span>
         </label>
       </div>

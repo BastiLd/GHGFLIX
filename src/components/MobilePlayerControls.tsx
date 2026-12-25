@@ -1,8 +1,21 @@
 import { Captions, Check, Layers, ListVideo, PictureInPicture2, Maximize, Pause, Play, RotateCcw, RotateCw, Settings2, SkipBack, SkipForward, X } from "lucide-react";
 import { PlayerSettingsEditor } from "./PlayerSettingsEditor";
 import { useDialogFocus } from "../lib/useDialogFocus";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useExitGhost, useGlider, useSwipeAway } from "../lib/useMotion";
 import { createPortal } from "react-dom";
+/** Blatt von unten: am Griff oben lässt es sich mit dem Finger wegziehen. */
+function Sheet({ label, close, children }: { label: string; close: () => void; children: ReactNode }) {
+  const back = useRef<HTMLDivElement>(null), sheet = useRef<HTMLElement>(null);
+  useExitGhost(back, ".touch-sheet");
+  useSwipeAway(sheet, "y", close, "header");
+  return <div ref={back} className="touch-sheet-backdrop" onClick={close}><section ref={sheet} role="dialog" aria-modal="true" aria-label={label} className="touch-sheet" onClick={e => e.stopPropagation()}>{children}</section></div>;
+}
+function Tabs({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useGlider(ref, "[aria-selected=true]");
+  return <div ref={ref} className="touch-tabs" role="tablist" aria-label="Spuren"><span className="fx-glider" aria-hidden />{children}</div>;
+}
 type Choice = { id: number; label: string };
 type Props = {
   paused: boolean; onPause: () => void; onSeek: (seconds: number) => void;
@@ -49,10 +62,10 @@ export function MobilePlayerControls(p: Props) {
       <button aria-label="Bild-im-Bild" onClick={p.onPip}><PictureInPicture2 size={20}/></button>
       <button aria-label="Wiedergabeoptionen" onClick={() => setPanel("options")}><Settings2 size={20}/></button>
     </div></div>
-    {panel && createPortal(<div className="touch-sheet-backdrop" onClick={close}><section role="dialog" aria-modal="true" aria-label={panel === "language" ? "Sprache & Untertitel" : "Wiedergabeoptionen"} className="touch-sheet" onClick={e => e.stopPropagation()}>
+    {panel && createPortal(<Sheet label={panel === "language" ? "Sprache & Untertitel" : "Wiedergabeoptionen"} close={close}>
       <header><h2>{panel === "language" ? "Sprache & Untertitel" : "Wiedergabeoptionen"}</h2><button aria-label="Schließen" onClick={close}><X size={20}/></button></header>
       {panel === "language" ? <>
-        <div className="touch-tabs" role="tablist" aria-label="Spuren"><button role="tab" aria-selected={tab === "audio"} onClick={() => setTab("audio")}>Audio</button><button role="tab" aria-selected={tab === "sub"} onClick={() => setTab("sub")}>Untertitel</button></div>
+        <Tabs><button role="tab" aria-selected={tab === "audio"} onClick={() => setTab("audio")}>Audio</button><button role="tab" aria-selected={tab === "sub"} onClick={() => setTab("sub")}>Untertitel</button></Tabs>
         {(tab === "audio" ? p.audio : p.subtitles).length > 6 && <input className="touch-track-search" type="search" aria-label="Sprachen filtern" placeholder="Sprache suchen" value={search} onChange={e => setSearch(e.target.value)} />}
         <div className="touch-track-list" role="tabpanel">
           {tab === "sub" && <button aria-pressed={p.sid === "no"} onClick={() => p.onSubtitle("no")}><span>Aus</span>{p.sid === "no" && <Check size={20}/>}</button>}
@@ -72,6 +85,6 @@ export function MobilePlayerControls(p: Props) {
         <button className="touch-secondary" onClick={p.onAspect}>Bildformat wechseln</button>
         <p>Positiver Zeitversatz zeigt Untertitel später. Qualität und Tempo werden auf diesem Gerät gespeichert. Die Untertitelgröße folgt deinen GHGFlix-Einstellungen.</p>
       </div>}
-    </section></div>, document.body)}
+    </Sheet>, document.body)}
   </>;
 }

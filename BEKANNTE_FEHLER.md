@@ -1,5 +1,19 @@
 # GHGFlix — Bekannte Fehler & offene Punkte
 
+## Stand 3.9.0 (25.12.2026)
+
+Behoben, jeweils an der Weboberfläche mit der iPhone-Engine (WebKit) nachgemessen:
+
+| Fehler | Ursache |
+|---|---|
+| Akzentfarbe am Handy: Farbton-Regler nur ein blauer Strich, Farbfeld ragte aus der Karte | Gestaltung galt nur innerhalb der Untertitel-Einstellungen (`.player-settings-editor`) |
+| Theme gewählt, nach dem Neustart wieder die alte Farbe | Einstellungsseite und Theme-Store merkten sich die Farbe an zwei Stellen; jetzt nur `src/lib/themes.ts` |
+| Auswahlfelder in Safari weiß auf weiß | Safari malt `select` ohne `appearance: none` selbst |
+| Meldungen verdeckten am Handy „Mehr" in der Leiste | feste Position ohne Rücksicht auf die Navigation |
+| Poster auf der Detailseite am PC in die Länge gezogen | der Rahmen wurde auf die Zeilenhöhe gestreckt |
+
+Neu: [alle Animationen mit Nummern](docs/ANIMATIONEN.md). Am 25.12. lief der Server im Heimnetz noch auf **3.6.3** und die Windows-App auf 1.5.0.
+
 ## Stand 3.8.0 (23.12.2026)
 
 Behoben sind alle in [RELEASE_3.8.0.md](docs/RELEASE_3.8.0.md) genannten Punkte. Am Code nachgesehen

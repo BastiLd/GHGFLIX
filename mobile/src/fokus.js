@@ -49,8 +49,9 @@ import React, {
 import * as ReactNative from "react-native";
 import { erzeugeFokusKern } from "./fokus-kern.js";
 import { erzeugeTastenSteuerung } from "./fernbedienung.js";
+import { DruckKnopf } from "./bewegung.js";
 
-const { AppState, BackHandler, DeviceEventEmitter, Platform, Pressable, ScrollView, TextInput, View } = ReactNative;
+const { AppState, BackHandler, DeviceEventEmitter, Platform, ScrollView, TextInput, View } = ReactNative;
 /** Eine Taste, einmal neu zeichnen — wie bei einer Berührung. Sonst zeichnet React nach jeder
  *  einzelnen Änderung, mitten in der Verarbeitung. (Im Browser bündelt React von selbst.) */
 const gebuendelt = ReactNative.unstable_batchedUpdates ?? ((fn) => fn());
@@ -249,13 +250,18 @@ export function FKnopf({
   style, fokusStil, children, onPress, onLang, onFokus, aufRichtung,
   bereich, zeile, spalte, uebersprigen, scrollZuSpalte, id, disabled, ...rest
 }) {
+  const wackeln = useRef(null);
+  // OK auf der Fernbedienung geht am Pressable vorbei — das Wackeln gehört trotzdem dazu.
+  const druck = onPress && ((...a) => { wackeln.current?.(); return onPress(...a); });
   const an = useFokusElement({
-    bereich, zeile, spalte, onPress, onLang, onFokus, aufRichtung, uebersprigen: uebersprigen || disabled, scrollZuSpalte, id,
+    bereich, zeile, spalte, onPress: druck, onLang, onFokus, aufRichtung, uebersprigen: uebersprigen || disabled, scrollZuSpalte, id,
   });
   const basis = typeof style === "function" ? style({ pressed: false }) : style;
   return (
-    <Pressable
+    <DruckKnopf
       {...rest}
+      wackelRef={wackeln}
+      gewaehlt={an}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled, selected: an }}
@@ -266,7 +272,7 @@ export function FKnopf({
       style={[basis, an && fokusStil]}
     >
       {typeof children === "function" ? children({ fokus: an }) : children}
-    </Pressable>
+    </DruckKnopf>
   );
 }
 

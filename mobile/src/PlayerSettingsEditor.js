@@ -4,6 +4,7 @@ import { FKnopf, FokusReihe } from "./fokus.js";
 import { FFeld } from "./bausteine.js";
 import { C, gross, st } from "./stile.js";
 import { FarbWaehler } from "./FarbWaehler.js";
+import { Kippschalter, Plopp } from "./bewegung.js";
 import { SchriftWaehler } from "./SchriftWaehler.js";
 import { useSchrift } from "./schriften.js";
 import { SUBTITLE_DEFAULTS, SUBTITLE_FIELDS, GESTURE_FIELDS, rgba } from "../../shared/player-settings.js";
@@ -44,7 +45,7 @@ export function NativePreferenceFields({ fields, values, onChange, area = "dialo
     const value = values[f.key], row = startRow + index;
     if (f.type === "choice" || f.type === "boolean") {
       const choices = f.type === "boolean" ? [[true,"An"],[false,"Aus"]] : f.choices;
-      return <FokusReihe key={f.key} zeile={row}><FKnopf bereich={area} spalte={0} accessibilityLabel={f.label} onPress={() => { const i = choices.findIndex(([v]) => v === value); onChange({ [f.key]: choices[(i + 1) % choices.length][0] }); }} style={[st.knopf, { marginVertical: 5, minHeight: 48, flexDirection: "row", justifyContent: "space-between", gap: 12 }]} fokusStil={st.fokus}><Text style={[st.knopfText, { flex: 1 }]}>{f.label}</Text><Text style={{ color: C.redHell, fontWeight: "700" }}>{choices.find(([v]) => v === value)?.[1]}</Text></FKnopf></FokusReihe>;
+      return <FokusReihe key={f.key} zeile={row}><FKnopf bereich={area} spalte={0} accessibilityLabel={f.label} onPress={() => { const i = choices.findIndex(([v]) => v === value); onChange({ [f.key]: choices[(i + 1) % choices.length][0] }); }} style={[st.knopf, { marginVertical: 5, minHeight: 48, flexDirection: "row", justifyContent: "space-between", gap: 12 }]} fokusStil={st.fokus}><Text style={[st.knopfText, { flex: 1 }]}>{f.label}</Text>{f.type === "boolean" ? <Kippschalter an={!!value} /> : <Plopp k={String(value)} von={0.7}><Text style={{ color: C.redHell, fontWeight: "700" }}>{choices.find(([v]) => v === value)?.[1]}</Text></Plopp>}</FKnopf></FokusReihe>;
     }
     const setze = v => onChange({ [f.key]: v });
     if (f.type === "color") return <FarbWaehler key={f.key} label={f.label} wert={value} aufWert={setze} bereich={area} zeile={row}/>;

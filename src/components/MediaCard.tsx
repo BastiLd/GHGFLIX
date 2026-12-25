@@ -62,7 +62,7 @@ export function MediaCard({
     >
       <div
         className={clsx(
-          "relative overflow-hidden rounded-xl bg-ghg-surface2 border border-ghg-line cursor-pointer",
+          "fx-light fx-glare fx-tilt relative overflow-hidden rounded-xl bg-ghg-surface2 border border-ghg-line cursor-pointer",
           "shadow-lg group-hover:shadow-ghg-glow group-hover:border-ghg-red/60 transition",
           wide ? "aspect-video" : "aspect-[2/3]",
         )}
@@ -96,7 +96,7 @@ export function MediaCard({
         </div>
 
         <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition">
-          <div className="w-12 h-12 rounded-full bg-ghg-red/90 flex items-center justify-center shadow-lg">
+          <div className="fx-play w-12 h-12 rounded-full bg-ghg-red/90 flex items-center justify-center shadow-lg">
             <Play className="w-6 h-6 fill-white text-white ml-0.5" />
           </div>
         </div>
@@ -137,12 +137,12 @@ export function MediaCard({
         {/* fully-watched checkmark + favorite heart (top-right, stacked) */}
         <div className="absolute top-2 right-2 flex flex-col gap-1 items-end group-hover:opacity-0 transition">
           {watched && (
-            <span className="w-5 h-5 rounded-full bg-ghg-red flex items-center justify-center shadow" title="Gesehen">
+            <span className="fx-pop w-5 h-5 rounded-full bg-ghg-red flex items-center justify-center shadow" title="Gesehen">
               <Check className="w-3.5 h-3.5 text-white" />
             </span>
           )}
           {favorite && (
-            <span className="w-5 h-5 rounded-full bg-black/70 flex items-center justify-center shadow" title="Meine Liste">
+            <span className="fx-pop w-5 h-5 rounded-full bg-black/70 flex items-center justify-center shadow" title="Meine Liste">
               <Heart className="w-3 h-3 fill-ghg-red text-ghg-red" />
             </span>
           )}
@@ -150,7 +150,7 @@ export function MediaCard({
 
         {progress != null && progress > 0 && !watched && (
           <div className="absolute bottom-0 left-0 right-0 h-1 bg-black/60">
-            <div className="h-full bg-ghg-red" style={{ width: `${Math.min(100, progress * 100)}%` }} />
+            <div className="fx-grow h-full bg-ghg-red" style={{ width: `${Math.min(100, progress * 100)}%` }} />
           </div>
         )}
       </div>
@@ -168,7 +168,7 @@ export function MediaCard({
             <MoreVertical className="w-4 h-4" />
           </button>
           {menuOpen && (
-            <div className="absolute right-0 mt-1 w-48 bg-ghg-elevated border border-ghg-line rounded-lg shadow-2xl overflow-hidden pop-in">
+            <div className="absolute right-0 mt-1 w-48 bg-ghg-elevated border border-ghg-line rounded-lg shadow-2xl overflow-hidden pop-in fx-menu origin-top-right">
               {actions.map((a, i) => (
                 <button
                   key={i}

@@ -23,7 +23,8 @@ import { ArtworkDialog } from "../components/ArtworkDialog";
 import { Extras } from "../components/Extras";
 import { IdentifyDialog, type IdentifyTarget } from "../components/IdentifyDialog";
 import { ReassignDialog, type ReassignTarget } from "../components/ReassignDialog";
-import { AutoPoster, Button, EmptyState, Modal, SkeletonDetail, TextInput } from "../components/ui";
+import { burst } from "../lib/motion";
+import { AutoPoster, Button, EmptyState, Glide, Modal, SkeletonDetail, TextInput } from "../components/ui";
 import type { ArtworkTarget, Episode, Progress } from "../lib/types";
 import { initialSeason, nextEpisode as pickNextEpisode } from "../../shared/seasons.js";
 import { rememberShowSeason, rememberedShowSeason } from "../lib/seasonMemory";
@@ -250,7 +251,7 @@ export default function ShowDetail() {
                 <span>{Math.round((watchedCount / totalCount) * 100)}%</span>
               </div>
               <div className="h-1.5 rounded-full bg-ghg-surface2 overflow-hidden">
-                <div className="h-full bg-ghg-red rounded-full" style={{ width: `${(watchedCount / totalCount) * 100}%` }} />
+                <div className="fx-grow h-full bg-ghg-red rounded-full" style={{ width: `${(watchedCount / totalCount) * 100}%` }} />
               </div>
             </div>
           )}
@@ -278,7 +279,7 @@ export default function ShowDetail() {
                   : "Abspielen"}
               </Button>
             )}
-            <Button variant="ghost" onClick={toggleFav}>
+            <Button variant="ghost" onClick={toggleFav} on={isFav}>
               {isFav ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />} Meine Liste
             </Button>
             <DetailActions>
@@ -406,17 +407,18 @@ export default function ShowDetail() {
 
       {/* Reiter: Staffeln — dann abgesetzt Specials und Filme (Punkt 3) */}
       <div className="px-10 mt-10">
-        <div className="flex gap-2 flex-wrap mb-5 items-center">
+        <Glide className="flex gap-2 flex-wrap mb-5 items-center">
           {seasons
             .filter((s) => s.season > 0)
             .map((s) => (
               <button
                 key={s.season}
                 onClick={() => chooseSeason(s.season)}
+                aria-pressed={!filmeTab && !extraTab && selectedSeason === s.season}
                 className={clsx(
                   "px-4 py-2 rounded-lg text-sm font-semibold transition",
                   !filmeTab && !extraTab && selectedSeason === s.season
-                    ? "bg-ghg-red text-white"
+                    ? "text-white"
                     : "bg-ghg-surface2 text-ghg-muted hover:text-ghg-text",
                 )}
               >
@@ -432,11 +434,12 @@ export default function ShowDetail() {
           {hasSpecials && (
             <button
               onClick={() => chooseSeason(0)}
+              aria-pressed={!filmeTab && !extraTab && selectedSeason === 0}
               title="Specials, Kurzfolgen und alles, was keiner Staffel zugeordnet ist"
               className={clsx(
                 "px-4 py-2 rounded-lg text-sm font-semibold transition",
                 !filmeTab && !extraTab && selectedSeason === 0
-                  ? "bg-ghg-red text-white"
+                  ? "text-white"
                   : "bg-ghg-surface2 text-ghg-muted hover:text-ghg-text",
               )}
             >
@@ -455,9 +458,10 @@ export default function ShowDetail() {
                 setExtraTab(null);
               }}
               title="Kinofilme, die zu dieser Serie gehören"
+              aria-pressed={filmeTab}
               className={clsx(
                 "px-4 py-2 rounded-lg text-sm font-semibold transition",
-                filmeTab ? "bg-ghg-red text-white" : "bg-ghg-surface2 text-ghg-muted hover:text-ghg-text",
+                filmeTab ? "text-white" : "bg-ghg-surface2 text-ghg-muted hover:text-ghg-text",
               )}
             >
               Filme <span className="ml-1 text-xs opacity-70">{showMovies.length}</span>
@@ -468,20 +472,21 @@ export default function ShowDetail() {
           {[...extrasNachArt.entries()].map(([art, liste]) => (
             <button
               key={art}
+              aria-pressed={extraTab === art}
               onClick={() => {
                 setExtraTab(art);
                 setFilmeTab(false);
               }}
               className={clsx(
                 "px-4 py-2 rounded-lg text-sm font-semibold transition",
-                extraTab === art ? "bg-ghg-red text-white" : "bg-ghg-surface2 text-ghg-muted hover:text-ghg-text",
+                extraTab === art ? "text-white" : "bg-ghg-surface2 text-ghg-muted hover:text-ghg-text",
               )}
             >
               {EXTRA_LABEL[art] ?? art}
               <span className="ml-1 text-xs opacity-70">{liste.length}</span>
             </button>
           ))}
-        </div>
+        </Glide>
 
         {filmeTab && !extraTab && (
           <div className="mb-6">
@@ -564,6 +569,7 @@ export default function ShowDetail() {
                 const allSeen = seasonAllWatched(selectedSeason);
                 void setSeasonWatched(profileId, show.id, selectedSeason, !allSeen).then(() => {
                   refreshProgress();
+                  if (!allSeen) burst(null, 18);
                   toast(allSeen ? "Staffel als ungesehen markiert" : "Staffel als gesehen markiert", "success");
                 });
               }}
@@ -915,7 +921,7 @@ function EpisodeRow({
   return (
     <div
       ref={rowRef}
-      className="ghg-episode-row group flex gap-4 p-3 rounded-xl hover:bg-ghg-surface2 transition border border-transparent hover:border-ghg-line"
+      className="ghg-episode-row fx-light group flex gap-4 p-3 rounded-xl hover:bg-ghg-surface2 transition border border-transparent hover:border-ghg-line"
       onContextMenu={(e) => openCtx(e, rowActions)}
     >
       <div
@@ -936,11 +942,11 @@ function EpisodeRow({
         </div>
         {pct > 0 && !progress?.watched && (
           <div className="absolute bottom-0 left-0 right-0 h-1 bg-black/60">
-            <div className="h-full bg-ghg-red" style={{ width: `${Math.min(100, pct)}%` }} />
+            <div className="fx-grow h-full bg-ghg-red" style={{ width: `${Math.min(100, pct)}%` }} />
           </div>
         )}
         {progress?.watched && (
-          <span className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-ghg-red flex items-center justify-center shadow" title="Gesehen">
+          <span className="fx-pop absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-ghg-red flex items-center justify-center shadow" title="Gesehen">
             <Check className="w-3.5 h-3.5 text-white" />
           </span>
         )}
@@ -983,7 +989,7 @@ function EpisodeRow({
           <MoreVertical className="w-4 h-4" />
         </button>
         {menu && (
-          <div className="absolute right-0 mt-1 w-56 bg-ghg-elevated border border-ghg-line rounded-lg shadow-2xl overflow-hidden z-20 fade-in">
+          <div className="absolute right-0 mt-1 w-56 bg-ghg-elevated border border-ghg-line rounded-lg shadow-2xl overflow-hidden z-20 pop-in fx-menu origin-top-right">
             {rowActions.map((a, i) => (
               <button
                 key={i}

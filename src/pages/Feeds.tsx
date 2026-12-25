@@ -477,7 +477,7 @@ function GruppenEinstellungen({
             type="checkbox"
             checked={standardOffen}
             onChange={(e) => setStandardOffen(e.target.checked)}
-            className="w-4 h-4 accent-ghg-red"
+            className="fx-switch"
           />
           <span className="text-sm">
             Beim Öffnen der Kanäle-Seite direkt aufklappen
@@ -762,7 +762,7 @@ function GruppenAnsicht({
         </select>
 
         <label className="flex items-center gap-2 text-sm cursor-pointer">
-          <input type="checkbox" checked={ohneGesehene} onChange={(e) => setOhneGesehene(e.target.checked)} className="w-4 h-4 accent-ghg-red" />
+          <input type="checkbox" checked={ohneGesehene} onChange={(e) => setOhneGesehene(e.target.checked)} className="fx-switch" />
           Gesehene ausblenden
         </label>
       </div>

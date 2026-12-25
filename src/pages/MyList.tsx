@@ -5,7 +5,7 @@ import { listFavorites, listMovies, listShows } from "../lib/api";
 import { useStore } from "../lib/store";
 import { MovieCardItem, ShowCardItem } from "../components/cards";
 import { IdentifyDialog, type IdentifyTarget } from "../components/IdentifyDialog";
-import { EmptyState, Spinner } from "../components/ui";
+import { EmptyState, Grid, Num, Spinner } from "../components/ui";
 import type { Movie, Show } from "../lib/types";
 
 type Sort = "added" | "title" | "rating";
@@ -58,7 +58,7 @@ export default function MyList() {
       <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
         <h1 className="text-3xl font-black flex items-center gap-3">
           <Heart className="w-7 h-7 text-ghg-red fill-ghg-red" /> Meine Liste
-          <span className="text-base font-normal text-ghg-muted">({movieFavs.length + showFavs.length})</span>
+          <span className="text-base font-normal text-ghg-muted">(<Num value={movieFavs.length + showFavs.length} />)</span>
         </h1>
         <select
           value={sort}
@@ -85,21 +85,21 @@ export default function MyList() {
           {showFavs.length > 0 && (
             <div>
               <h2 className="text-lg font-bold mb-3">Serien</h2>
-              <div className="flex flex-wrap gap-4">
+              <Grid items={showFavs}>
                 {showFavs.map((s) => (
                   <ShowCardItem key={s.id} show={s} onIdentify={setIdentify} />
                 ))}
-              </div>
+              </Grid>
             </div>
           )}
           {movieFavs.length > 0 && (
             <div>
               <h2 className="text-lg font-bold mb-3">Filme</h2>
-              <div className="flex flex-wrap gap-4">
+              <Grid items={movieFavs}>
                 {movieFavs.map((m) => (
                   <MovieCardItem key={m.id} movie={m} onIdentify={setIdentify} />
                 ))}
-              </div>
+              </Grid>
             </div>
           )}
         </div>

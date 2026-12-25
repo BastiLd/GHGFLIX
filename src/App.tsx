@@ -14,7 +14,8 @@ import { Layout } from "./components/Layout";
 import { MiniPlayer } from "./components/MiniPlayer";
 import { openCtx } from "./lib/contextmenu";
 import { scanLibraries } from "./lib/api";
-import { loadAccent, useUiPrefs } from "./lib/uiPrefs";
+import { setMotion } from "./lib/motion";
+import { useUiPrefs } from "./lib/uiPrefs";
 import { loadServerConfig } from "./lib/serverSync";
 import { useGlobalHorizontalWheel } from "./lib/useHorizontalWheel";
 import Feeds from "./pages/Feeds";
@@ -107,14 +108,10 @@ export default function App() {
     root.classList.toggle("cards-sm", prefs.cardSize === "sm");
     root.classList.toggle("cards-lg", prefs.cardSize === "lg");
     root.classList.toggle("no-anim", !prefs.animations);
+    setMotion(prefs.animations);
     root.classList.toggle("no-zoom", !prefs.hoverZoom);
     root.style.fontSize = prefs.fontScale && prefs.fontScale !== 100 ? `${Math.min(130, Math.max(80, prefs.fontScale))}%` : "";
   }, [prefs.cardSize, prefs.animations, prefs.hoverZoom, prefs.fontScale]);
-
-  // custom accent color persists across restarts
-  useEffect(() => {
-    loadAccent();
-  }, []);
 
   // background sync with a GHGFlix server (ZimaOS box), if configured.
   // In the web app WE ARE that server — syncing with ourselves is pointless.

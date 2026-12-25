@@ -1,0 +1,234 @@
+/* Bewegung, die ohne JavaScript auskommt (Rest: lib/motion.ts).
+   Alles hängt an html.fx: Bei „Weniger Bewegung" am Gerät und bei ausgeschalteten
+   „Animationen" fehlt die Klasse, und es bleibt nur, was man zum Verstehen braucht. */
+:root {
+  --spring: cubic-bezier(.3, 1.5, .5, 1);
+  --spring-big: cubic-bezier(.25, 1.9, .45, 1);
+  --soft: cubic-bezier(.2, .9, .25, 1);
+}
+
+/* ══ Knöpfe ══════════════════════════════════════════════════════════════ */
+.fx button, .fx a[href], .fx summary, .fx [role=button] { -webkit-tap-highlight-color: transparent; }
+.fx .btn3d { box-shadow: 0 3px 0 var(--edge, #00000066), 0 8px 18px -10px #000c; }
+.fx .btn3d:active { box-shadow: 0 0 0 var(--edge, #00000066), 0 2px 6px -4px #000c; translate: 0 3px; }
+.btn3d { transition: box-shadow .16s var(--soft), translate .2s var(--spring), background-color .15s, color .15s, opacity .15s; }
+.btn3d-primary { --edge: var(--color-ghg-red-dark); position: relative; overflow: hidden; }
+/* Glanz zieht einmal über den Hauptknopf */
+.fx .btn3d-primary::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 35%, #ffffff4d 50%, transparent 65%); translate: -110% 0; animation: fx-shine 1s ease-out .7s; }
+@keyframes fx-shine { to { translate: 110% 0; } }
+
+/* Symbole: springen herein, wenn sie neu sind — dadurch ist auch jeder Wechsel
+   (Abspielen ↔ Pause, Plus ↔ Haken) von allein animiert. */
+@keyframes fx-icon-in { from { transform: scale(.4) rotate(-50deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.fx button:not(.media-card *) > svg.lucide { animation: fx-icon-in .34s var(--spring) backwards; }
+.fx svg.lucide { transition: scale .28s var(--spring), rotate .32s var(--spring), translate .28s var(--spring); }
+.fx button:active > svg.lucide, .fx a:active > svg.lucide, .fx a:active > span > svg.lucide { scale: .78; transition-duration: .08s; }
+@media (hover: hover) {
+  .fx :is(button, a):hover svg.lucide { scale: 1.14; }
+  .fx :is(button, a):hover :is(svg.lucide-chevron-right, svg.lucide-arrow-right, svg.lucide-skip-forward) { translate: 3px 0; }
+  .fx :is(button, a):hover :is(svg.lucide-chevron-left, svg.lucide-arrow-left, svg.lucide-skip-back) { translate: -3px 0; }
+  .fx :is(button, a):hover :is(svg.lucide-plus, svg.lucide-x) { rotate: 90deg; }
+  .fx :is(button, a):hover :is(svg.lucide-settings, svg.lucide-settings-2) { rotate: 70deg; }
+  .fx :is(button, a):hover :is(svg.lucide-refresh-cw, svg.lucide-rotate-cw) { rotate: 180deg; }
+  .fx :is(button, a):hover svg.lucide-rotate-ccw { rotate: -180deg; }
+  .fx :is(button, a):hover :is(svg.lucide-search, svg.lucide-pencil, svg.lucide-palette, svg.lucide-trash-2, svg.lucide-wrench, svg.lucide-image) { rotate: -14deg; }
+  .fx :is(button, a):hover :is(svg.lucide-timer, svg.lucide-info, svg.lucide-tv, svg.lucide-film, svg.lucide-clapperboard, svg.lucide-rss, svg.lucide-zap) { rotate: 12deg; }
+  .fx :is(button, a):hover :is(svg.lucide-heart, svg.lucide-star, svg.lucide-check, svg.lucide-play) { scale: 1.3; }
+  .fx :is(button, a):hover :is(svg.lucide-house, svg.lucide-captions) { translate: 0 -2px; }
+}
+.fx details > summary { transition: color .15s; }
+.fx details[open] > :not(summary) { animation: fx-unfold .36s var(--spring); }
+@keyframes fx-unfold { from { opacity: 0; transform: translateY(-10px); } }
+
+/* Knopf, der hüpft, sobald sich seine Zahl oder sein Zustand ändert (key wechseln) */
+@keyframes fx-pop { 0% { transform: scale(.3); } 55% { transform: scale(1.28); } 100% { transform: none; } }
+.fx .fx-pop { animation: fx-pop .42s var(--soft); }
+.fx .fx-float { animation: ghg-bob 3.4s ease-in-out infinite; }
+
+/* ══ Gleitende Markierung ════════════════════════════════════════════════ */
+.fx-glider { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; opacity: 0; border-radius: 9px; background: var(--color-ghg-red); }
+.fx-glide { position: relative; }
+.fx-glide > :not(.fx-glider) { position: relative; z-index: 1; }
+.fx-glider.soft { background: color-mix(in srgb, var(--color-ghg-red) 15%, transparent); border: 1px solid color-mix(in srgb, var(--color-ghg-red) 34%, transparent); }
+
+/* ══ Licht unter Maus und Finger ═════════════════════════════════════════ */
+.fx-light { position: relative; }
+.fx .fx-light::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .35s; background: radial-gradient(260px circle at var(--lx, 50%) var(--ly, 50%), color-mix(in srgb, var(--color-ghg-red) 20%, transparent), transparent 72%); }
+.fx .fx-light.fx-glare::after { background: radial-gradient(200px circle at var(--lx, 50%) var(--ly, 50%), #ffffff3d, transparent 70%); z-index: 3; }
+.fx .fx-light.fx-lit::after { opacity: 1; transition-duration: .08s; }
+@media (hover: hover) {
+  .fx .fx-light:hover::after { opacity: 1; }
+  .fx .fx-light:not(.fx-glare) { transition: border-color .25s, box-shadow .25s; }
+  .fx .fx-light:not(.fx-glare):hover { border-color: color-mix(in srgb, var(--color-ghg-red) 45%, var(--color-ghg-line)); box-shadow: 0 14px 34px -22px var(--color-ghg-red); }
+}
+
+/* ══ Karten ══════════════════════════════════════════════════════════════ */
+@media (hover: hover) {
+  .fx .media-card { transition: scale .32s var(--spring); }
+  .fx .media-card img { transition: opacity .3s, scale .5s var(--soft), filter .3s; }
+  .fx .media-card:hover img { scale: 1.05; filter: saturate(1.15); }
+  .fx .media-card .fx-play { scale: .5; transition: scale .34s var(--spring); }
+  .fx .media-card:hover .fx-play { scale: 1; }
+  .fx .ghg-episode-row img { transition: scale .5s var(--soft); }
+  .fx .ghg-episode-row:hover img { scale: 1.06; }
+  .fx .ghg-media-row h2 > span { transition: height .3s var(--spring), rotate .3s var(--spring); }
+  .fx .ghg-media-row:hover h2 > span { height: 1.6rem; rotate: 8deg; }
+}
+/* Große Mediathek am Handy: Was nicht zu sehen ist, wird gar nicht erst gezeichnet. Nur
+   ohne Maus — das Hover-Menü der Karte ragt über ihren Rand und würde abgeschnitten. */
+@media (hover: none) { .ghg-grid > .media-card { content-visibility: auto; contain-intrinsic-size: auto 190px auto 330px; } }
+/* Balken wachsen von links */
+@keyframes fx-grow { from { transform: scaleX(0); } }
+.fx .fx-grow { transform-origin: left; animation: fx-grow .9s var(--soft) .25s backwards; }
+.fx-grow { transition: width .5s var(--soft); }
+
+/* ══ Titelbild: bewegt sich ganz langsam ═════════════════════════════════ */
+@keyframes fx-drift { from { scale: 1.02; } to { scale: 1.12; } }
+.ghg-hero, .ghg-detail-banner { overflow: hidden; }
+.fx body:not(.tv-mode) .ghg-hero > img { animation: ghg-fade-in .7s ease both, fx-drift 22s ease-in-out infinite alternate; transform-origin: 60% 30%; }
+.fx body:not(.tv-mode) .ghg-detail-banner > img { animation: fx-drift 26s ease-in-out infinite alternate; }
+
+/* ══ Marke: Die ZickZack-Linie zeichnet sich und zuckt beim Antippen ═════ */
+.zz-line { stroke-dasharray: 170; }
+@keyframes fx-draw { from { stroke-dashoffset: 170; } to { stroke-dashoffset: 0; } }
+.fx .zz-line { animation: fx-draw 1s var(--soft); }
+@keyframes fx-zap { 0%, 100% { transform: none; } 20% { transform: scaleY(-1.5); } 45% { transform: scaleY(1.8); } 70% { transform: scaleY(-.7); } }
+.fx .wordmark:active .zz-svg { animation: fx-zap .4s ease-in-out; }
+@media (hover: hover) { .fx .wordmark:hover .zz-svg { animation: fx-zap .5s ease-in-out; } }
+
+/* ══ Kopf- und Fußleiste ═════════════════════════════════════════════════ */
+.mobile-header, .desktop-header { box-shadow: 0 10px 26px -14px rgb(0 0 0 / calc(var(--lift, 0) * .95)); position: relative; z-index: 20; }
+body.web-app .mobile-navigation .fx-glider { background: color-mix(in srgb, var(--color-ghg-red) 17%, transparent); border-radius: 13px; }
+.fx .mobile-navigation a svg { transition: translate .34s var(--spring), scale .34s var(--spring), rotate .34s var(--spring); }
+.fx .mobile-navigation a.active svg { translate: 0 -1px; animation: fx-nav .46s var(--soft); }
+@keyframes fx-nav { 0% { transform: none; } 35% { transform: translateY(-7px) scale(1.18) rotate(-7deg); } 70% { transform: translateY(1px) scale(.95); } 100% { transform: none; } }
+.mobile-navigation a, .app-sidebar nav a { transition: color .2s; }
+
+/* ══ Meldungen, Fenster, Menüs, Blätter ══════════════════════════════════ */
+.fx .toast-in { animation: fx-toast .5s var(--spring) backwards; }
+@keyframes fx-toast { from { opacity: 0; transform: translateX(46px) scale(.8) rotate(4deg); } }
+.fx .toast-in > svg { animation: fx-icon-in .5s var(--spring) .14s backwards; }
+.fx .pop-in { animation: fx-window .4s var(--spring) backwards; }
+@keyframes fx-window { from { opacity: 0; transform: translateY(26px) scale(.9); } }
+.fx .fx-shade { animation: ghg-fade-in .2s ease backwards; }
+.fx .fx-ghost, .fx .fx-ghost * { animation: none !important; }
+.fx .fx-steps > *, .fx .fx-menu > * { animation: fx-step .38s var(--spring) backwards; }
+@keyframes fx-step { from { opacity: 0; transform: translateY(12px); } }
+.fx .fx-menu > * { animation-duration: .26s; }
+.fx :is(.fx-steps, .fx-menu) > :nth-child(1) { animation-delay: .03s; }
+.fx :is(.fx-steps, .fx-menu) > :nth-child(2) { animation-delay: .06s; }
+.fx :is(.fx-steps, .fx-menu) > :nth-child(3) { animation-delay: .09s; }
+.fx :is(.fx-steps, .fx-menu) > :nth-child(4) { animation-delay: .12s; }
+.fx :is(.fx-steps, .fx-menu) > :nth-child(5) { animation-delay: .15s; }
+.fx :is(.fx-steps, .fx-menu) > :nth-child(n + 6) { animation-delay: .18s; }
+.fx .touch-sheet { animation: fx-sheet .46s cubic-bezier(.2, 1.15, .4, 1) backwards; }
+@keyframes fx-sheet { from { transform: translateY(70%); opacity: .4; } }
+.fx .touch-sheet-backdrop { animation: ghg-fade-in .22s ease backwards; }
+.touch-sheet header { position: relative; padding-top: 8px; }
+.touch-sheet header::before { content: ""; position: absolute; top: -8px; left: 50%; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: #ffffff38; }
+.fx .touch-track-list > button { animation: fx-step .3s var(--spring) backwards; }
+.fx .touch-track-list > button:nth-child(2) { animation-delay: .03s; }
+.fx .touch-track-list > button:nth-child(3) { animation-delay: .06s; }
+.fx .touch-track-list > button:nth-child(n + 4) { animation-delay: .09s; }
+.touch-track-list button, .touch-quality button, .font-picker button { transition: background-color .2s, box-shadow .2s; }
+.touch-tabs { position: relative; }
+.touch-tabs button { position: relative; z-index: 1; background: transparent !important; box-shadow: none !important; }
+.touch-tabs { background: #262831; border-radius: 9px; }
+.touch-tabs .fx-glider { background: #541f29; box-shadow: inset 0 0 0 2px #ff4251; }
+
+/* ══ Felder, Schalter, Regler ════════════════════════════════════════════ */
+@layer components {
+  /* Safari malt Auswahlfelder sonst hell, die helle Schrift war darauf unlesbar. */
+  select {
+    appearance: none; -webkit-appearance: none; color: inherit; padding-right: 2.1rem !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239a9aa8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right .6rem center; background-size: 1rem;
+  }
+  select option { background: var(--color-ghg-elevated); color: var(--color-ghg-text); }
+}
+.fx :is(input:not([type=checkbox], [type=radio], [type=range]), select, textarea) { transition: border-color .2s, box-shadow .25s, background-position .3s var(--spring); }
+.fx :is(input:not([type=checkbox], [type=radio], [type=range]), select, textarea):focus { box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-ghg-red) 22%, transparent); }
+.fx select:is(:hover, :active) { background-position: right .6rem top 62%; }
+@keyframes fx-no { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+.fx [aria-invalid=true] { animation: fx-no .36s ease-in-out; border-color: var(--color-ghg-red-bright) !important; }
+@keyframes fx-alert { 0% { opacity: 0; transform: translateY(-8px); } 40% { opacity: 1; transform: translateX(-6px); } 60% { transform: translateX(6px); } 80% { transform: translateX(-3px); } }
+.fx [role=alert] { animation: fx-alert .46s var(--soft); }
+
+/* Kästchen: Häkchen zeichnet sich. Schalter (.fx-switch): Der Knopf rutscht hinüber,
+   macht sich dabei lang und spannt sich schon beim Drücken. */
+input[type=checkbox] { appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 20px; height: 20px; margin: 0; padding: 0; min-height: 0; cursor: pointer; border: 2px solid color-mix(in srgb, var(--color-ghg-muted) 65%, transparent); border-radius: 6px; background: var(--color-ghg-bg2); transition: background-color .18s, border-color .18s, scale .25s var(--spring); }
+input[type=checkbox]:checked { background: var(--color-ghg-red); border-color: var(--color-ghg-red); }
+input[type=checkbox]:disabled { opacity: .45; cursor: default; }
+input[type=checkbox]:not(.fx-switch)::after { content: ""; position: absolute; left: 5px; top: 1px; width: 6px; height: 11px; border: solid #fff; border-width: 0 2.5px 2.5px 0; rotate: 42deg; clip-path: inset(0 0 100% 0); }
+input[type=checkbox]:not(.fx-switch):checked::after { clip-path: inset(-2px); }
+.fx input[type=checkbox]:not(.fx-switch)::after { transition: clip-path .22s ease-out .05s; }
+.fx input[type=checkbox]:active { scale: .84; }
+input[type=checkbox].fx-switch { width: 46px; height: 27px; border-radius: 14px; border-width: 0; background: var(--color-ghg-elevated); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-ghg-muted) 38%, transparent); }
+input[type=checkbox].fx-switch:checked { background: var(--color-ghg-red); box-shadow: none; }
+input[type=checkbox].fx-switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 21px; height: 21px; border-radius: 11px; background: #fff; box-shadow: 0 2px 5px #0007; }
+input[type=checkbox].fx-switch:checked::after { left: 22px; }
+.fx input[type=checkbox].fx-switch { scale: 1; }
+.fx input[type=checkbox].fx-switch::after { transition: left .36s var(--spring), width .2s var(--soft); }
+.fx input[type=checkbox].fx-switch:active::after, .fx label:active > input[type=checkbox].fx-switch::after { width: 27px; }
+.fx input[type=checkbox].fx-switch:checked:active::after, .fx label:active > input[type=checkbox].fx-switch:checked::after { left: 16px; }
+
+.fx input[type=range]:not(.color-picker-hue) { transition: filter .2s; }
+.fx input[type=range]:not(.color-picker-hue):active { filter: brightness(1.25) drop-shadow(0 0 8px var(--color-ghg-red)); }
+
+/* ══ Farbwähler ══════════════════════════════════════════════════════════ */
+/* Rollt sich auf, statt hereinzufedern: Wer sofort zugreift, trifft sonst eine Farbe daneben. */
+.fx .color-picker-panel { animation: fx-roll .34s var(--soft) backwards; }
+@keyframes fx-roll { from { clip-path: inset(0 0 100% 0 round 14px); opacity: .3; } to { clip-path: inset(0 0 0 0 round 14px); } }
+.fx .color-picker-thumb { transition: scale .25s var(--spring); }
+.fx .color-picker-area:active .color-picker-thumb { scale: 1.55; }
+.color-picker-hue::-webkit-slider-thumb { transition: scale .25s var(--spring); }
+.fx .color-picker-hue:active::-webkit-slider-thumb { scale: 1.25; }
+.fx .color-picker-swatches button { transition: scale .25s var(--spring), box-shadow .2s; }
+.fx .color-picker-swatches [aria-pressed=true] { scale: 1.12; }
+@media (hover: hover) { .fx .color-picker-swatches button:hover { scale: 1.2; } }
+
+/* ══ Player ══════════════════════════════════════════════════════════════ */
+@keyframes fx-pulse { 0% { opacity: 0; scale: .5; } 25% { opacity: 1; scale: 1.08; } 100% { opacity: 0; scale: 1.5; } }
+.fx-pulse { position: absolute; inset: 0; margin: auto; width: 84px; height: 84px; display: grid; place-items: center; border-radius: 26px; background: #000000a8; pointer-events: none; opacity: 0; }
+.fx .fx-pulse { animation: fx-pulse .55s ease-out; }
+@keyframes fx-seek { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
+.fx-seek { position: absolute; top: 0; bottom: 0; width: 42%; display: grid; place-items: center; pointer-events: none; opacity: 0; font-weight: 800; }
+.fx-seek.vor { right: 0; background: radial-gradient(ellipse 100% 70% at 100% 50%, #ffffff33 60%, transparent 61%); }
+.fx-seek.zurueck { left: 0; background: radial-gradient(ellipse 100% 70% at 0% 50%, #ffffff33 60%, transparent 61%); }
+.fx .fx-seek { animation: fx-seek .65s ease-out; }
+.fx .fx-seek svg { animation: fx-chev-r .5s var(--soft); }
+.fx .fx-seek.zurueck svg { animation-name: fx-chev-l; }
+@keyframes fx-chev-r { from { transform: translateX(-22px); } }
+@keyframes fx-chev-l { from { transform: translateX(22px); } }
+.fx .ghg-player-top, .fx .ghg-player-bottom { transition: opacity .28s, translate .36s var(--soft); }
+.fx .ghg-player-top.opacity-0 { translate: 0 -22px; }
+.fx .ghg-player-bottom.opacity-0 { translate: 0 26px; }
+.fx .scrub-bar { transition: height .25s var(--spring); }
+.fx [role=slider]:is(:hover, :active) > .scrub-bar { height: 10px; }
+.fx .scrub-knob { transition: scale .28s var(--spring); }
+.fx [role=slider]:active .scrub-knob { scale: 1.7; }
+.fx .ghg-player-cards > * { animation: fx-toast .5s var(--spring) backwards; }
+.fx .fx-side { animation: fx-side .42s cubic-bezier(.2, 1.12, .4, 1) backwards; }
+@keyframes fx-side { from { transform: translateX(60%); opacity: 0; } }
+
+/* ══ Ziehen zum Auffrischen ══════════════════════════════════════════════ */
+.fx-pull { position: absolute; top: 48px; left: 50%; z-index: 15; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 14px; background: var(--color-ghg-elevated); box-shadow: 0 6px 18px #000a; pointer-events: none; opacity: 0; transform: translate(-50%, -8px); transition: transform .34s var(--spring), opacity .2s, background-color .2s; }
+.fx-pull.drag { transition: background-color .2s; }
+.fx-pull svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.fx-pull.ready, .fx-pull.busy { background: var(--color-ghg-red); color: #fff; }
+.fx-pull.busy { opacity: 1 !important; }
+.fx-pull.busy svg { animation: ghg-spin .7s linear infinite; }
+
+/* ══ Funken, Ring und Wechsel des Aussehens ══════════════════════════════ */
+.fx-spark { position: fixed; z-index: 600; pointer-events: none; }
+.fx-spark svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.fx-spark polygon { fill: none; stroke: var(--color-ghg-red-bright); stroke-width: 5; stroke-linejoin: round; }
+.fx-spark-a { background: var(--color-ghg-red); clip-path: polygon(38% 0, 100% 0, 62% 42%, 100% 42%, 22% 100%, 42% 56%, 0 56%); }
+.fx-spark-b { background: #fff; border-radius: 2px; }
+.fx-spark-c { background: var(--color-ghg-red-bright); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.fx-circle::view-transition-old(root), .fx-circle::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+/* ══ Weniger Bewegung ════════════════════════════════════════════════════ */
+html:not(.fx) :is(.badge-pulse, .mascot-idle, .mascot-busy, .breathe, .toast-in, .pop-in) { animation-name: ghg-fade-in; animation-iteration-count: 1; }
+html:not(.fx) .skeleton { animation: none; }
+@media print { .fx-spark, .fx-pull { display: none; } }

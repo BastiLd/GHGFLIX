@@ -3,7 +3,9 @@ import { AlertTriangle, CheckCircle2, Info, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { usePlayback } from "../lib/playback";
-import { useStore } from "../lib/store";
+import { burst, justPressed } from "../lib/motion";
+import { useStore, type Toast } from "../lib/store";
+import { useCount, useExitGhost, useFlip, useGlider, useSwipeAway } from "../lib/useMotion";
 
 export function Spinner({ className }: { className?: string }) {
   return (
@@ -16,32 +18,59 @@ export function Spinner({ className }: { className?: string }) {
   );
 }
 
+/** Zahl, die beim Auftritt hochzählt und bei Änderungen weiterläuft. */
+export function Num({ value }: { value: number }) {
+  return <>{useCount(value)}</>;
+}
+
+/** Reihe von Reitern oder Filtern, deren Markierung zum neu Gewählten gleitet. Gewählt ist,
+ *  was `active` trifft; diese Knöpfe zeichnen selbst keinen farbigen Hintergrund. */
+export function Glide({ children, className, active = "[aria-pressed=true]", soft, ...rest }: { children: ReactNode; className?: string; active?: string; soft?: boolean; role?: string; "aria-label"?: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useGlider(box, active);
+  return <div ref={box} className={clsx("fx-glide", className)} {...rest}><span className={clsx("fx-glider", soft && "soft")} aria-hidden />{children}</div>;
+}
+
+/** Kachel-Raster: Beim Filtern und Sortieren gleiten die Karten an ihren neuen Platz. */
+export function Grid({ items, children }: { items: unknown; children: ReactNode }) {
+  return <div ref={useFlip<HTMLDivElement>(items)} className="ghg-grid relative flex flex-wrap gap-4">{children}</div>;
+}
+
+/** Eine Meldung: schwingt herein, lässt sich antippen oder zur Seite wegwischen. */
+function ToastItem({ t, dismiss }: { t: Toast; dismiss: (id: number) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useExitGhost(ref);
+  useSwipeAway(ref, "x", () => dismiss(t.id));
+  return (
+    <div
+      ref={ref}
+      onClick={() => dismiss(t.id)}
+      className={clsx(
+        "fx-press px-4 py-3 rounded-lg shadow-xl cursor-pointer text-sm max-w-sm border toast-in flex items-start gap-2.5",
+        t.kind === "error" && "bg-ghg-red-dark/95 border-ghg-red text-white",
+        t.kind === "success" && "bg-emerald-700/95 border-emerald-500 text-white",
+        t.kind === "info" && "bg-ghg-surface2 border-ghg-line text-ghg-text",
+      )}
+    >
+      {t.kind === "error" && <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />}
+      {t.kind === "success" && <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />}
+      {t.kind === "info" && <Info className="w-4 h-4 shrink-0 mt-0.5 text-ghg-muted" />}
+      <span className="min-w-0">{t.message}</span>
+    </div>
+  );
+}
+
 export function Toasts() {
   const toasts = useStore((s) => s.toasts);
   const dismiss = useStore((s) => s.dismiss);
   const miniActive = usePlayback((s) => s.mini != null);
+  const box = useFlip<HTMLDivElement>(toasts);
   return (
     // z-[400]: toasts must stay visible ABOVE open modals (z-300) so error
     // feedback from a dialog (e.g. failed TMDb call) is never hidden behind it;
     // shift up while the mini-player occupies the bottom-right corner
-    <div className={`fixed right-6 z-[400] flex flex-col gap-2 ${miniActive ? "bottom-72" : "bottom-6"}`}>
-      {toasts.map((t) => (
-        <div
-          key={t.id}
-          onClick={() => dismiss(t.id)}
-          className={clsx(
-            "px-4 py-3 rounded-lg shadow-xl cursor-pointer text-sm max-w-sm border toast-in flex items-start gap-2.5",
-            t.kind === "error" && "bg-ghg-red-dark/95 border-ghg-red text-white",
-            t.kind === "success" && "bg-emerald-700/95 border-emerald-500 text-white",
-            t.kind === "info" && "bg-ghg-surface2 border-ghg-line text-ghg-text",
-          )}
-        >
-          {t.kind === "error" && <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />}
-          {t.kind === "success" && <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />}
-          {t.kind === "info" && <Info className="w-4 h-4 shrink-0 mt-0.5 text-ghg-muted" />}
-          <span className="min-w-0">{t.message}</span>
-        </div>
-      ))}
+    <div ref={box} className={`ghg-toasts fixed right-6 z-[400] flex flex-col items-end gap-2 ${miniActive ? "bottom-72" : "bottom-6"}`}>
+      {toasts.map((t) => <ToastItem key={t.id} t={t} dismiss={dismiss} />)}
     </div>
   );
 }
@@ -129,9 +158,16 @@ export function Modal({
   // descendants. Without the portal, this modal would anchor to the SCROLLED
   // page wrapper instead of the viewport and appear off-centre / at the bottom
   // (and dialogs like "Bild ändern" would seem broken when the page is scrolled).
-  return createPortal(
+  return createPortal(<ModalBox onClose={onClose} title={title} wide={wide}>{children}</ModalBox>, document.body);
+}
+
+function ModalBox({ onClose, title, children, wide }: { onClose: () => void; title?: string; children: ReactNode; wide?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useExitGhost(ref, ".pop-in");
+  return (
     <div
-      className="fixed inset-0 z-[300] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+      ref={ref}
+      className="fx-shade fixed inset-0 z-[300] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
       onClick={onClose}
     >
       <div
@@ -152,10 +188,9 @@ export function Modal({
             <X className="w-5 h-5" />
           </button>
         </div>
-        <div className="overflow-y-auto p-5">{children}</div>
+        <div className="fx-steps overflow-y-auto p-5">{children}</div>
       </div>
-    </div>,
-    document.body,
+    </div>
   );
 }
 
@@ -166,23 +201,34 @@ export function Button({
   className,
   disabled,
   type = "button",
+  on,
 }: {
   children: ReactNode;
   onClick?: () => void;
+  /** Merker-Zustand (z. B. „in Meiner Liste"): Beim Einschalten fliegen Funken. */
+  on?: boolean;
   variant?: "primary" | "ghost" | "subtle" | "danger";
   className?: string;
   disabled?: boolean;
   type?: "button" | "submit";
 }) {
+  const ref = useRef<HTMLButtonElement>(null), was = useRef(on);
+  useEffect(() => {
+    // Nur nach einem Tipp hier — nicht, wenn die Liste gerade erst vom Server kommt.
+    if (on && was.current === false && justPressed(ref.current)) burst(ref.current);
+    was.current = on;
+  }, [on]);
   return (
     <button
+      ref={ref}
       type={type}
+      aria-pressed={on}
       onClick={onClick}
       disabled={disabled}
       className={clsx(
         "px-4 py-2 rounded-lg font-semibold text-sm transition disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2",
-        variant === "primary" && "bg-ghg-red hover:bg-ghg-red-bright text-white shadow-lg",
-        variant === "ghost" && "bg-ghg-surface2 hover:bg-ghg-elevated text-ghg-text",
+        variant === "primary" && "btn3d btn3d-primary bg-ghg-red hover:bg-ghg-red-bright text-white shadow-lg",
+        variant === "ghost" && "btn3d bg-ghg-surface2 hover:bg-ghg-elevated text-ghg-text",
         variant === "subtle" && "bg-transparent hover:bg-ghg-surface2 text-ghg-muted hover:text-ghg-text",
         variant === "danger" && "bg-transparent hover:bg-ghg-red-dark/30 text-ghg-red border border-ghg-red/40",
         className,
@@ -213,7 +259,7 @@ export function InfoButton({ children }: { children: ReactNode }) {
         <Info className="w-4 h-4" />
       </button>
       {open && (
-        <div className="absolute left-0 top-7 z-50 w-96 max-w-[90vw] bg-ghg-elevated border border-ghg-line rounded-xl shadow-2xl p-4 text-sm text-ghg-text/90 leading-relaxed fade-in space-y-2">
+        <div className="absolute left-0 top-7 z-50 w-96 max-w-[90vw] bg-ghg-elevated border border-ghg-line rounded-xl shadow-2xl p-4 text-sm text-ghg-text/90 leading-relaxed pop-in space-y-2">
           {children}
         </div>
       )}
@@ -224,7 +270,7 @@ export function InfoButton({ children }: { children: ReactNode }) {
 export function EmptyState({ icon, title, hint }: { icon?: ReactNode; title: string; hint?: string }) {
   return (
     <div className="flex flex-col items-center justify-center text-center py-24 text-ghg-muted">
-      {icon && <div className="mb-4 opacity-60">{icon}</div>}
+      {icon && <div className="fx-float mb-4 opacity-60">{icon}</div>}
       <p className="text-lg font-semibold text-ghg-text">{title}</p>
       {hint && <p className="mt-1 text-sm max-w-md">{hint}</p>}
     </div>
@@ -292,7 +338,9 @@ export function AutoPoster({
   return (
     <div
       className={clsx(
-        "relative w-52 shrink-0 rounded-xl overflow-hidden border border-ghg-line shadow-2xl bg-ghg-bg2",
+        // self-start: Sonst zieht die Zeile den Rahmen auf die Höhe der Knöpfe daneben,
+        // und das gemessene Seitenverhältnis gilt nicht mehr.
+        "fx-light fx-glare fx-tilt relative self-start w-52 shrink-0 rounded-xl overflow-hidden border border-ghg-line shadow-2xl bg-ghg-bg2",
         className,
       )}
       style={{ aspectRatio: String(ratio ?? 2 / 3) }}

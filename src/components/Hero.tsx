@@ -76,7 +76,7 @@ export function Hero({
             </Button>
           )}
           {onToggleFavorite && (
-            <Button variant="ghost" onClick={onToggleFavorite}>
+            <Button variant="ghost" onClick={onToggleFavorite} on={!!isFavorite}>
               {isFavorite ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />} Meine Liste
             </Button>
           )}

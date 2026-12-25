@@ -1,10 +1,14 @@
 /** Theme-Verwaltung für Web und Windows. Die Liste selbst liegt in
  *  shared/design.js, damit Handy und TV dieselben Themes anbieten. */
 import { BRAND, DARK, THEMES, shade, type Theme } from "../../shared/design.js";
+import { isHex } from "../../shared/colors.js";
 export { THEMES, type Theme };
 
 const LS_THEME = "ghgflix.theme";
 const LS_ACCENT = "ghgflix.accent";
+/** Bis 3.8.0 merkte sich die Einstellungsseite die Farbe hier, der Theme-Store oben. Wer
+ *  danach ein Theme wählte, sah nach dem nächsten Start wieder die alte Farbe. */
+const LS_ACCENT_ALT = "ghgflix.customAccent";
 
 export function applyTheme(id: string, customAccent?: string | null) {
   const t = THEMES.find((x) => x.id === id) || THEMES[0];
@@ -31,17 +35,22 @@ export function currentThemeId(): string {
 }
 
 export function currentAccent(): string | null {
-  return localStorage.getItem(LS_ACCENT);
+  const hex = localStorage.getItem(LS_ACCENT) ?? localStorage.getItem(LS_ACCENT_ALT);
+  return isHex(hex) ? hex : null;
 }
+/** Die Farbe, die gerade zu sehen ist: die eigene oder die des Themes. */
+export const shownAccent = () => currentAccent() ?? (THEMES.find((t) => t.id === currentThemeId()) ?? THEMES[0]).accent;
 
 export function setTheme(id: string) {
   localStorage.setItem(LS_THEME, id);
-  localStorage.removeItem(LS_ACCENT);
+  localStorage.removeItem(LS_ACCENT); localStorage.removeItem(LS_ACCENT_ALT);
   applyTheme(id, null);
 }
 
-export function setCustomAccent(accent: string) {
-  localStorage.setItem(LS_ACCENT, accent);
+/** Eigene Akzentfarbe; null nimmt sie zurück, dann gilt wieder die des Themes. */
+export function setCustomAccent(accent: string | null) {
+  localStorage.removeItem(LS_ACCENT_ALT);
+  if (accent) localStorage.setItem(LS_ACCENT, accent); else localStorage.removeItem(LS_ACCENT);
   applyTheme(currentThemeId(), accent);
 }
 

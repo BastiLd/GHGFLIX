@@ -302,21 +302,24 @@ body.tv-mode ::-webkit-scrollbar {
 /* Geöffnet wird der Wähler hoch: Die Beschriftung bleibt neben dem Knopf stehen. */
 .player-choice-field:has(.color-picker-panel) { align-items: flex-start; }
 .player-choice-field:has(.color-picker-panel) > span { padding-top: 12px; }
-.color-picker { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; min-width: 0; }
+.color-picker { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; min-width: 0; max-width: 100%; color: #fff; }
+.color-picker.start { align-items: flex-start; }
 .color-picker-toggle { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 14px 6px 6px; background: #202029; border: 1px solid #5a5a68; border-radius: 10px; font-size: 13px; }
 .color-picker-chip { width: 32px; height: 32px; border-radius: 7px; border: 1px solid #ffffff55; }
-.color-picker-panel { width: min(300px, 78vw); display: grid; gap: 12px; padding: 12px; background: #1a1b23; border: 1px solid #3d3e4a; border-radius: 14px; }
+.color-picker-panel { width: min(320px, 78vw); max-width: 100%; display: grid; gap: 12px; padding: 12px; background: #1a1b23; border: 1px solid #3d3e4a; border-radius: 14px; }
 .color-picker-area { position: relative; height: 160px; border-radius: 10px; cursor: crosshair; touch-action: none; background-image: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent); }
 .color-picker-area:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .color-picker-thumb { position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px #0008, 0 2px 6px #0009; pointer-events: none; }
-.player-settings-editor input.color-picker-hue { appearance: none; -webkit-appearance: none; width: 100%; min-height: 28px; height: 28px; padding: 0; border: 0; border-radius: 14px; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); touch-action: none; }
+/* Zwei Klassen, damit die Felder-Regel der Untertitel-Einstellungen nicht gewinnt — und
+   der Regler auch außerhalb davon (Akzentfarbe, Theme-Store, Profilbild) so aussieht. */
+.color-picker-panel input[type=range].color-picker-hue { appearance: none; -webkit-appearance: none; width: 100%; min-height: 28px; height: 28px; padding: 0; border: 0; border-radius: 14px; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); touch-action: none; }
 .color-picker-hue::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; border-radius: 50%; background: transparent; border: 4px solid #fff; box-shadow: 0 0 0 1px #0008, 0 1px 5px #0009; }
 .color-picker-hue::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: transparent; border: 4px solid #fff; box-shadow: 0 0 0 1px #0008; }
 .color-picker-swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
 .color-picker-swatches button { aspect-ratio: 1; min-height: 0 !important; border-radius: 7px; border: 1px solid #ffffff40; font-size: 13px; font-weight: 800; }
 .color-picker-swatches [aria-pressed=true] { box-shadow: 0 0 0 2px #fff; }
 .color-picker-hex { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
-.color-picker-hex input { width: 112px; }
+.color-picker-hex input { width: 112px; min-height: 44px; padding: 8px; border-radius: 8px; border: 1px solid #5a5a68; background: #202029; color: #fff; }
 .font-picker { display: grid; gap: 8px; }
 .font-picker-generic { display: flex; flex-wrap: wrap; gap: 6px; }
 .font-picker button { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 42px; padding: 8px 12px; background: #252731; border-radius: 9px; font-size: 15px; text-align: left; }

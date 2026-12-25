@@ -5,8 +5,10 @@ import { HashRouter } from "react-router-dom";
 import App from "./App";
 import "./index.css";
 import "./mobile-web.css";
+import "./motion.css";
 import { IS_WEB } from "./lib/platform";
 import { autoStartSync } from "./lib/supabase";
+import { initMotion } from "./lib/motion";
 import { initTheme } from "./lib/themes";
 import { initTvMode } from "./lib/tvMode";
 import { useStore } from "./lib/store";
@@ -17,6 +19,7 @@ document.body.classList.toggle("web-app", IS_WEB);
 if (IS_WEB && import.meta.env.PROD && "serviceWorker" in navigator && window.isSecureContext) {
   window.addEventListener("load", () => { void navigator.serviceWorker.register("./sw.js").catch(() => {}); });
 }
+initMotion();
 initTvMode(); // TV-044: Fernbedienungs-Modus für Smart-TV-Browser
 
 const queryClient = new QueryClient({

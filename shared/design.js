@@ -113,7 +113,7 @@ export function shade(hex, p) {
 export const DESIGN_DEFAULTS = Object.freeze({
   theme: "ghg", accent: null, oled: false,
   cardSize: "normal", corners: "normal", textScale: 1,
-  badges: true, hero: true, startPage: "home", hiddenRows: [],
+  badges: true, motion: true, hero: true, startPage: "home", hiddenRows: [],
 });
 /** Reihen der Startseite, die sich ausblenden lassen (id → Name). */
 export const HOME_ROWS = [
@@ -134,6 +134,7 @@ export function normalizeDesign(v) {
     corners: oneOf(d.corners, ["eckig", "normal", "rund"], "normal"),
     textScale: oneOf(d.textScale, [0.9, 1, 1.1, 1.2], 1),
     badges: d.badges !== false,
+    motion: d.motion !== false,
     hero: d.hero !== false,
     startPage: oneOf(d.startPage, ["home", "movies", "shows", "list"], "home"),
     hiddenRows: Array.isArray(d.hiddenRows) ? HOME_ROWS.map(([id]) => id).filter((id) => d.hiddenRows.includes(id)) : [],

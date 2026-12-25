@@ -10,6 +10,7 @@ import { APP_THEMES, DESIGN_DEFAULTS, HOME_ROWS, normalizeDesign } from "../../s
 import { FKnopf, FokusReihe } from "./fokus.js";
 import { FarbWaehler } from "./FarbWaehler.js";
 import { Icon } from "./Icons.js";
+import { Kippschalter, Plopp } from "./bewegung.js";
 import { C, F, M, R, akzent, gross, st } from "./stile.js";
 
 /** Antippen schaltet zum nächsten Wert weiter. */
@@ -21,7 +22,8 @@ function Schalter({ zeile, titel, hinweis, werte, wert, aufWert }) {
       <Text style={{ color: C.text, fontSize: F(gross ? 15.5 : 13), fontWeight: "700" }}>{titel}</Text>
       {!!hinweis && <Text style={[st.gedaempft, { fontSize: M.klein, marginTop: 2 }]}>{hinweis}</Text>}
     </View>
-    <Text style={{ color: C.redHell, fontSize: F(gross ? 15 : 12.5), fontWeight: "800", marginLeft: 12 }}>{werte[i][1]}</Text>
+    {werte === AN_AUS ? <View style={{ marginLeft: 12 }}><Kippschalter an={wert} /></View>
+      : <Plopp k={werte[i][1]} von={0.7} style={{ marginLeft: 12 }}><Text style={{ color: C.redHell, fontSize: F(gross ? 15 : 12.5), fontWeight: "800" }}>{werte[i][1]}</Text></Plopp>}
   </FKnopf></FokusReihe>;
 }
 const AN_AUS = [[true, "An"], [false, "Aus"]];
@@ -44,7 +46,7 @@ export function DesignEinstellungen({ design, aufDesign, zeile }) {
             const an = d.theme === t.id && !d.accent;
             return <FKnopf key={t.id} spalte={i} accessibilityLabel={`Theme ${t.name}${an ? ", ausgewählt" : ""}`} onPress={() => setze({ theme: t.id, accent: null })}
               style={{ flex: 1, minHeight: 56, borderRadius: R(10), borderWidth: 2, borderColor: an ? C.weiss : "#ffffff22", backgroundColor: t.bg2 ?? "#101014", alignItems: "center", justifyContent: "center", gap: 5, padding: 5 }} fokusStil={{ borderColor: C.weiss, transform: [{ scale: 1.04 }] }}>
-              <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: t.accent, alignItems: "center", justifyContent: "center" }}>{an && <Icon name="check" size={14} />}</View>
+              <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: t.accent, alignItems: "center", justifyContent: "center" }}>{an && <Plopp k="an" gleich><Icon name="check" size={14} /></Plopp>}</View>
               <Text numberOfLines={1} style={{ color: t.text ?? "#f5f5f7", fontSize: F(10.5), fontWeight: "600" }}>{t.name}</Text>
             </FKnopf>;
           })}
@@ -59,6 +61,7 @@ export function DesignEinstellungen({ design, aufDesign, zeile }) {
       <Schalter zeile={z++} titel="Ecken" werte={[["eckig", "Eckig"], ["normal", "Normal"], ["rund", "Rund"]]} wert={d.corners} aufWert={(corners) => setze({ corners })} />
       <Schalter zeile={z++} titel="Schriftgröße" werte={[[0.9, "Klein"], [1, "Normal"], [1.1, "Groß"], [1.2, "Sehr groß"]]} wert={d.textScale} aufWert={(textScale) => setze({ textScale })} />
       <Schalter zeile={z++} titel="Abzeichen auf Postern" hinweis="„NEU“ und Bewertung" werte={AN_AUS} wert={d.badges} aufWert={(badges) => setze({ badges })} />
+      <Schalter zeile={z++} titel="Animationen" hinweis="Aus: Alles steht sofort an seinem Platz." werte={AN_AUS} wert={d.motion} aufWert={(motion) => setze({ motion })} />
       <Schalter zeile={z++} titel="App startet mit" werte={[["home", "Start"], ["movies", "Filme"], ["shows", "Serien"], ["list", "Meine Liste"]]} wert={d.startPage} aufWert={(startPage) => setze({ startPage })} />
 
       <Text style={[st.h2, { marginTop: 14, marginBottom: 6, fontSize: F(gross ? 16 : 13.5) }]}>Startseite</Text>

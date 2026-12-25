@@ -4,7 +4,8 @@ import { useMemo } from "react";
 import { getStats, listMovies, listShows } from "../lib/api";
 import { dedupeMovies, parseGenres, quality } from "../lib/format";
 import { useStore } from "../lib/store";
-import { Spinner } from "../components/ui";
+import { Num, Spinner } from "../components/ui";
+import { useCount } from "../lib/useMotion";
 
 function fmtHours(sec: number): string {
   const d = Math.floor(sec / 86400);
@@ -14,6 +15,9 @@ function fmtHours(sec: number): string {
   if (h > 0) return `${h} Std. ${m} Min.`;
   return `${m} Min.`;
 }
+
+/** Die Zeit läuft in Minuten hoch, nicht in Sekunden: Sonst flimmert die Anzeige nur. */
+const Hours = ({ seconds }: { seconds: number }) => <>{fmtHours(useCount(Math.floor(seconds / 60)) * 60)}</>;
 
 export default function Stats() {
   const profileId = useStore((s) => s.profileId);
@@ -57,15 +61,15 @@ export default function Stats() {
 
   const s = data ?? { watchedSeconds: 0, moviesWatched: 0, episodesWatched: 0, inProgress: 0 };
   const cards = [
-    { icon: <Clock className="w-7 h-7" />, label: "Gesamte Watchtime", value: fmtHours(s.watchedSeconds) },
-    { icon: <Film className="w-7 h-7" />, label: "Filme gesehen", value: String(s.moviesWatched) },
-    { icon: <Tv className="w-7 h-7" />, label: "Folgen gesehen", value: String(s.episodesWatched) },
-    { icon: <PlayCircle className="w-7 h-7" />, label: "Angefangen", value: String(s.inProgress) },
+    { icon: <Clock className="w-7 h-7" />, label: "Gesamte Watchtime", value: <Hours seconds={s.watchedSeconds} /> },
+    { icon: <Film className="w-7 h-7" />, label: "Filme gesehen", value: <Num value={s.moviesWatched} /> },
+    { icon: <Tv className="w-7 h-7" />, label: "Folgen gesehen", value: <Num value={s.episodesWatched} /> },
+    { icon: <PlayCircle className="w-7 h-7" />, label: "Angefangen", value: <Num value={s.inProgress} /> },
   ];
   const libCards = [
-    { icon: <Film className="w-7 h-7" />, label: "Filme in der Bibliothek", value: String(lib.movies) },
-    { icon: <Tv className="w-7 h-7" />, label: "Serien / Folgen", value: `${lib.shows} / ${lib.episodes}` },
-    { icon: <HardDrive className="w-7 h-7" />, label: "In 4K verfügbar", value: String(lib.uhd) },
+    { icon: <Film className="w-7 h-7" />, label: "Filme in der Bibliothek", value: <Num value={lib.movies} /> },
+    { icon: <Tv className="w-7 h-7" />, label: "Serien / Folgen", value: <><Num value={lib.shows} /> / <Num value={lib.episodes} /></> },
+    { icon: <HardDrive className="w-7 h-7" />, label: "In 4K verfügbar", value: <Num value={lib.uhd} /> },
     {
       icon: <Star className="w-7 h-7" />,
       label: "Bestbewertet",
@@ -83,7 +87,7 @@ export default function Stats() {
       <h2 className="text-lg font-bold mb-3">Dein Konsum</h2>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 max-w-4xl mb-8">
         {cards.map((c) => (
-          <div key={c.label} className="bg-ghg-surface border border-ghg-line rounded-2xl p-6">
+          <div key={c.label} data-fx="in" className="fx-light fx-tilt fx-press bg-ghg-surface border border-ghg-line rounded-2xl p-6">
             <div className="text-ghg-red mb-3">{c.icon}</div>
             <p className="text-2xl font-black">{c.value}</p>
             <p className="text-sm text-ghg-muted mt-1">{c.label}</p>
@@ -94,7 +98,7 @@ export default function Stats() {
       <h2 className="text-lg font-bold mb-3">Deine Bibliothek</h2>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 max-w-4xl mb-8">
         {libCards.map((c) => (
-          <div key={c.label} className="bg-ghg-surface border border-ghg-line rounded-2xl p-6">
+          <div key={c.label} data-fx="in" className="fx-light fx-tilt fx-press bg-ghg-surface border border-ghg-line rounded-2xl p-6">
             <div className="text-ghg-red mb-3">{c.icon}</div>
             <p className={c.small ? "text-base font-bold line-clamp-2" : "text-2xl font-black"}>{c.value}</p>
             <p className="text-sm text-ghg-muted mt-1">{c.label}</p>
@@ -107,12 +111,12 @@ export default function Stats() {
           <h2 className="text-lg font-bold mb-3">Qualitäts-Verteilung</h2>
           <div className="max-w-2xl space-y-2 mb-8">
             {lib.qualDist.map(([q, n]) => (
-              <div key={q} className="flex items-center gap-3">
+              <div key={q} data-fx="in" className="flex items-center gap-3">
                 <span className="w-32 text-sm text-ghg-muted truncate">{q}</span>
                 <div className="flex-1 h-2.5 rounded-full bg-ghg-surface2 overflow-hidden">
-                  <div className="h-full bg-ghg-red rounded-full" style={{ width: `${(n / lib.maxQual) * 100}%` }} />
+                  <div className="fx-grow h-full bg-ghg-red rounded-full" style={{ width: `${(n / lib.maxQual) * 100}%` }} />
                 </div>
-                <span className="w-8 text-sm text-ghg-muted text-right tabular-nums">{n}</span>
+                <span className="w-8 text-sm text-ghg-muted text-right tabular-nums"><Num value={n} /></span>
               </div>
             ))}
           </div>
@@ -124,12 +128,12 @@ export default function Stats() {
           <h2 className="text-lg font-bold mb-3">Top-Genres</h2>
           <div className="max-w-2xl space-y-2">
             {lib.topGenres.map(([g, n]) => (
-              <div key={g} className="flex items-center gap-3">
+              <div key={g} data-fx="in" className="flex items-center gap-3">
                 <span className="w-32 text-sm text-ghg-muted truncate">{g}</span>
                 <div className="flex-1 h-2.5 rounded-full bg-ghg-surface2 overflow-hidden">
-                  <div className="h-full bg-ghg-red rounded-full" style={{ width: `${(n / lib.maxGenre) * 100}%` }} />
+                  <div className="fx-grow h-full bg-ghg-red rounded-full" style={{ width: `${(n / lib.maxGenre) * 100}%` }} />
                 </div>
-                <span className="w-8 text-sm text-ghg-muted text-right tabular-nums">{n}</span>
+                <span className="w-8 text-sm text-ghg-muted text-right tabular-nums"><Num value={n} /></span>
               </div>
             ))}
           </div>

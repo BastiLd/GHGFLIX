@@ -63,6 +63,7 @@ import { untertitelHolen } from "./untertitel.js";
 import { erzeugeFortschrittsSicherung } from "./fortschritt-sicherung.js";
 import { jetzt as einstellungenJetzt, sichern as einstellungenSichern, sitzungswahl, sitzungswahlMerken, spurwahlLaden, spurwahlMerken, waehleTon, waehleUntertitel } from "./einstellungen.js";
 import { Icon } from "./Icons.js";
+import { Auftritt, Kippschalter, Plopp, Puls } from "./bewegung.js";
 import { SpurenDialog } from "./SpurenDialog.js";
 import { istTVProdukt } from "./produkt.js";
 import { legacySubtitle, normalizeSubtitle, normalizeGestures } from "../../shared/player-settings.js";
@@ -181,7 +182,7 @@ function PlayerSession({ api, pop, push, base, conn, type, id, title, subtitle, 
   const [scrubbing, setScrubbing] = useState(false);
   const scrubbingRef = useRef(false);
   const [preview, setPreview] = useState(null);
-  const [hud, setHud] = useState(null);
+  const [hud, setHud] = useState(null), [puls, setPuls] = useState(0);
   const hudTimer = useRef(null);
   const [brightness, setBrightness] = useState(1);
   const brightnessRef = useRef(1), originalBrightness = useRef(null), brightnessQueue = useRef(Promise.resolve());
@@ -786,6 +787,7 @@ function PlayerSession({ api, pop, push, base, conn, type, id, title, subtitle, 
     const waiting = !quelleRef.current || quelleRef.current.pending || safe(() => player.status) === "loading";
     laufWunsch.current = !(waiting ? laufWunsch.current : safe(() => player.playing, laufWunsch.current));
     setLaeuft(laufWunsch.current);
+    setPuls((n) => n + 1);
     safe(() => laufWunsch.current ? player.play() : player.pause());
     wecken();
   }, [player, safe, wecken, springeAuf]);
@@ -1051,7 +1053,8 @@ function PlayerSession({ api, pop, push, base, conn, type, id, title, subtitle, 
 
       {!playerDevice.brightnessAvailable && brightness < 1 && <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "#000", opacity: 1-brightness }}/>}
       {istTVProdukt ? <Pressable testID="player-wecken" accessible={!leisteAn} accessibilityRole="button" accessibilityLabel="Bedienelemente anzeigen" focusable={false} onPress={wecken} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }}/> : <PlayerGestureSurface callbacks={gestures} visible={leisteAn} width={width} height={height} enabled={!dialog}/>}
-      {(holding || hud) && <View pointerEvents="none" style={{ position: "absolute", top: "22%", alignSelf: "center", padding: 12, borderRadius: 10, backgroundColor: "#000b" }}><Text style={{ color: "white", fontSize: 18 }}>{holding ? `${gestureSettings.holdRate}× · zum Beenden loslassen` : hud}</Text></View>}
+      {(holding || hud) && <Plopp k={holding ? "halten" : String(hud).replace(/\d+/g, "")} gleich von={0.6} style={{ position: "absolute", top: "22%", alignSelf: "center" }}><View pointerEvents="none" style={{ padding: 12, borderRadius: 10, backgroundColor: "#000b" }}><Text style={{ color: "white", fontSize: 18 }}>{holding ? `${gestureSettings.holdRate}× · zum Beenden loslassen` : hud}</Text></View></Plopp>}
+      {!puffert && <Puls nr={puls}><Icon name={laeuft ? "play" : "pause"} size={34} /></Puls>}
 
       {puffert && (
         <View pointerEvents="none" style={[st.center, { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "transparent" }]}>
@@ -1077,7 +1080,7 @@ function PlayerSession({ api, pop, push, base, conn, type, id, title, subtitle, 
 
       {/* ── Kopfzeile ─────────────────────────────────────────────────── */}
       {leisteAn && (
-        <View pointerEvents="box-none" style={[st.playerKopf, seiten, { paddingTop: st.playerKopf.paddingTop + rand.top }]}>
+        <Auftritt von="oben" weg={18} pointerEvents="box-none" style={[st.playerKopf, seiten, { paddingTop: st.playerKopf.paddingTop + rand.top }]}>
           <FokusReihe zeile={-1}>
             <FKnopf
               spalte={0}
@@ -1093,12 +1096,12 @@ function PlayerSession({ api, pop, push, base, conn, type, id, title, subtitle, 
             <Text numberOfLines={1} style={st.playerTitel}>{title}</Text>
             {!!subtitle && <Text numberOfLines={1} style={st.playerUnter}>{subtitle}</Text>}
           </View>
-        </View>
+        </Auftritt>
       )}
 
       {/* ── Bedienleiste ──────────────────────────────────────────────── */}
       {leisteAn && (
-        <View pointerEvents="box-none" style={[st.playerFuss, seiten, { paddingBottom: st.playerFuss.paddingBottom + rand.bottom }]}>
+        <Auftritt weg={24} pointerEvents="box-none" style={[st.playerFuss, seiten, { paddingBottom: st.playerFuss.paddingBottom + rand.bottom }]}>
           {folgenFehler && <View><Text style={st.gedaempft}>Folgenliste konnte nicht geladen werden.</Text><FKnopf accessibilityLabel="Folgenliste erneut laden" onPress={() => setFolgenVersuch(n => n + 1)} style={st.knopf} fokusStil={st.fokus}><Text style={st.knopfText}>Folgenliste erneut laden</Text></FKnopf></View>}
           <View style={[st.balkenRahmen, balkenAn && st.fokus]}>
             <Text style={st.playerZeit}>{fmtZeit(pos)}</Text>
@@ -1141,14 +1144,14 @@ function PlayerSession({ api, pop, push, base, conn, type, id, title, subtitle, 
           </FokusReihe>
           </View>
           {(utLaedt || utFehler) && <Text accessibilityRole="alert" style={{ color: utFehler ? "#ffca85" : "#bbc2d2", textAlign: "center", marginTop: 10, fontSize: M.klein }}>{utLaedt || utFehler}</Text>}
-        </View>
+        </Auftritt>
       )}
 
       {/* ── Intro überspringen / Nächste Folge ────────────────────────────
           Auch bei ausgeblendeter Leiste sichtbar; OK auf der Fernbedienung
           löst dann genau diesen Knopf aus. */}
       {!dialog && !scrubbing && (imIntro || karte || vonVorn) && (
-        <View pointerEvents="box-none" style={{ position: "absolute", right: M.rand + rand.right, bottom: rand.bottom + (leisteAn ? (kompakt ? 160 : 225) : 28), maxWidth: "88%" }}>
+        <Auftritt key={imIntro ? "intro" : karte ? "karte" : "vorn"} von="rechts" weg={40} pointerEvents="box-none" style={{ position: "absolute", right: M.rand + rand.right, bottom: rand.bottom + (leisteAn ? (kompakt ? 160 : 225) : 28), maxWidth: "88%" }}>
           <FokusReihe zeile={-0.5}>
             {imIntro ? (
               <FKnopf id="player:intro" spalte={0} accessibilityLabel="Intro überspringen" onPress={introWeg} style={[st.knopf, { backgroundColor: "#000000c8", borderColor: "#ffffff55", minHeight: 44, paddingHorizontal: 16 }]} fokusStil={[st.fokus, { backgroundColor: "#23232dee" }]}>
@@ -1171,7 +1174,7 @@ function PlayerSession({ api, pop, push, base, conn, type, id, title, subtitle, 
               </View>
             )}
           </FokusReihe>
-        </View>
+        </Auftritt>
       )}
 
       {/* ── Dialoge ───────────────────────────────────────────────────── */}
@@ -1216,7 +1219,7 @@ function PlayerSession({ api, pop, push, base, conn, type, id, title, subtitle, 
           />
           <FokusReihe zeile={20}><FKnopf bereich="dialog" spalte={0} accessibilityLabel="Tonhöhe beibehalten" onPress={() => anpassen({ gestures: normalizeGestures({ ...gestureSettings, preservePitch: !gestureSettings.preservePitch }) })} style={[st.knopf, { marginTop: 10, minHeight: 48, justifyContent: "space-between", gap: 12 }]} fokusStil={st.fokus}>
             <View style={{ flex: 1 }}><Text style={st.knopfText}>Tonhöhe beibehalten</Text><Text style={[st.gedaempft, { fontSize: M.klein }]}>Stimmen klingen auch schneller normal, nicht höher.</Text></View>
-            <Text style={{ color: C.redHell, fontWeight: "700" }}>{gestureSettings.preservePitch ? "An" : "Aus"}</Text>
+            <Kippschalter an={!!gestureSettings.preservePitch} />
           </FKnopf></FokusReihe>
         </Dialog>
       )}
@@ -1282,7 +1285,7 @@ function PKnopf({ id, spalte, text, symbol, label, haupt, onPress, grossKnopf, a
       ]}
       fokusStil={st.fokus}
     >
-      {!!symbol && <Icon name={symbol} size={grossKnopf ? 23 : 20} />}
+      {!!symbol && <Plopp k={symbol}><Icon name={symbol} size={grossKnopf ? 23 : 20} /></Plopp>}
       {!!text && <Text style={st.rundKnopfText}>{text}</Text>}
     </FKnopf>
   );

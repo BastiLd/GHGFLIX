@@ -8,7 +8,7 @@ import { useUiPrefs } from "../lib/uiPrefs";
 import { stillUrl } from "../lib/img";
 import { MovieCardItem, ShowCardItem } from "../components/cards";
 import { IdentifyDialog, type IdentifyTarget } from "../components/IdentifyDialog";
-import { EmptyState, SkeletonGrid } from "../components/ui";
+import { EmptyState, Grid, Num, SkeletonGrid } from "../components/ui";
 
 export default function SearchPage() {
   const [params, setParams] = useSearchParams();
@@ -60,7 +60,7 @@ export default function SearchPage() {
       </label>
       <h1 className="text-2xl font-black mb-6 flex items-center gap-3">
         <Search className="w-6 h-6 text-ghg-red" /> {q ? `Ergebnisse für „${params.get("q")}“` : "Entdecken"}
-        <span className="text-base font-normal text-ghg-muted">({mm.length + ss.length + ee.length})</span>
+        <span className="text-base font-normal text-ghg-muted">(<Num value={mm.length + ss.length + ee.length} />)</span>
       </h1>
 
       {empty ? (
@@ -70,21 +70,21 @@ export default function SearchPage() {
           {ss.length > 0 && (
             <div>
               <h2 className="text-lg font-bold mb-3">Serien <span className="text-sm font-normal text-ghg-muted">({ss.length})</span></h2>
-              <div className="flex flex-wrap gap-4">
+              <Grid items={ss.map((x) => x.id).join()}>
                 {ss.map((s) => (
                   <ShowCardItem key={s.id} show={s} onIdentify={setIdentify} />
                 ))}
-              </div>
+              </Grid>
             </div>
           )}
           {mm.length > 0 && (
             <div>
               <h2 className="text-lg font-bold mb-3">Filme <span className="text-sm font-normal text-ghg-muted">({mm.length})</span></h2>
-              <div className="flex flex-wrap gap-4">
+              <Grid items={mm.map((x) => x.id).join()}>
                 {mm.map((m) => (
                   <MovieCardItem key={m.id} movie={m} onIdentify={setIdentify} />
                 ))}
-              </div>
+              </Grid>
             </div>
           )}
           {ee.length > 0 && (
@@ -95,7 +95,8 @@ export default function SearchPage() {
                   <button
                     key={ep.id}
                     onClick={() => navigate(`/play/episode/${ep.id}`)}
-                    className="w-full flex items-center gap-3 p-2 rounded-lg hover:bg-ghg-surface2 border border-transparent hover:border-ghg-line transition text-left group"
+                    data-fx="in"
+                    className="fx-light w-full flex items-center gap-3 p-2 rounded-lg hover:bg-ghg-surface2 border border-transparent hover:border-ghg-line transition text-left group"
                   >
                     <div className="w-24 aspect-video rounded-md overflow-hidden bg-ghg-bg2 shrink-0 relative">
                       {stillUrl(ep.stillPath) && (

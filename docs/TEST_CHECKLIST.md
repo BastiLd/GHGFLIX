@@ -2,6 +2,13 @@
 
 Masterplan QA-005. Kurz durchklicken, Häkchen setzen. Dauer: ca. 20 Minuten.
 
+## Neu in 3.9.0 — am echten iPhone und Handy
+
+- [ ] Einstellungen → Akzentfarbe: Farbfeld und bunter Regler lassen sich mit dem Finger ziehen
+- [ ] Startseite nach unten ziehen: Der rote Kreis erscheint und lädt neu, die Seite scrollt danach normal
+- [ ] Reihen seitwärts und Seite senkrecht scrollen: Keine Karte wackelt dabei
+- [ ] iPhone → Bedienungshilfen → „Bewegung reduzieren": Alles steht sofort an seinem Platz
+
 ## Neu in 3.8.0 — nur am echten Gerät prüfbar
 
 Anmeldung, Netzausfall, Qualität, Untertitel, Schriften, Tastatur und Fernbedienung prüft GitHub

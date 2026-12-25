@@ -61,6 +61,6 @@ export function AppUpdates() {
     {active && state.phase === 'available' && <p className="text-sm text-ghg-muted">Zum Aktualisieren zuerst Player, Mini-Player und Bild-in-Bild schließen.</p>}
     {status && <p role="status" className="text-sm">{status}</p>}
     {state.error && <p role="alert" className="text-sm text-red-400">{state.error}</p>}
-    <label className="flex gap-3 items-center text-sm"><input type="checkbox" checked={enabled} onChange={e => useUiPrefs.getState().setPref('updateCheck', e.target.checked)}/>Automatisch auf Updates prüfen</label>
+    <label className="flex gap-3 items-center text-sm"><input type="checkbox" className="fx-switch" checked={enabled} onChange={e => useUiPrefs.getState().setPref('updateCheck', e.target.checked)}/>Automatisch auf Updates prüfen</label>
   </div>;
 }

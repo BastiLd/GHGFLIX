@@ -259,7 +259,7 @@ export function Scrubber({
           setDragging(true);
         }}
       >
-        <div className="relative w-full h-1.5 rounded-full bg-white/25 overflow-visible">
+        <div className="scrub-bar relative w-full h-1.5 rounded-full bg-white/25 overflow-visible">
           {/* intro window highlight */}
           {intro && duration > 0 && intro.end > intro.start && (
             <div
@@ -294,7 +294,7 @@ export function Scrubber({
               ))}
           {/* knob */}
           <div
-            className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-ghg-red shadow ring-2 ring-white/70 opacity-100 transition"
+            className="scrub-knob absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-ghg-red shadow ring-2 ring-white/70 opacity-100 transition"
             style={{ left: `${pct}%` }}
           />
         </div>

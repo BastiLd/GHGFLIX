@@ -7,7 +7,7 @@ import { useStore } from "../lib/store";
 import { useUiPrefs } from "../lib/uiPrefs";
 import { MovieCardItem } from "../components/cards";
 import { IdentifyDialog, type IdentifyTarget } from "../components/IdentifyDialog";
-import { EmptyState, SkeletonGrid } from "../components/ui";
+import { EmptyState, Grid, Num, SkeletonGrid } from "../components/ui";
 import type { Movie } from "../lib/types";
 
 type Sort = "added" | "title" | "year-desc" | "year-asc" | "rating";
@@ -91,7 +91,7 @@ export default function Movies() {
       <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
         <h1 className="text-3xl font-black flex items-center gap-3">
           <Film className="w-7 h-7 text-ghg-red" /> Filme
-          <span className="text-base font-normal text-ghg-muted">({movies.length})</span>
+          <span className="text-base font-normal text-ghg-muted">(<Num value={movies.length} />)</span>
         </h1>
         <div className="ghg-filterbar flex items-center gap-3">
           <input
@@ -133,7 +133,7 @@ export default function Movies() {
                 setHideWatched(e.target.checked);
                 localStorage.setItem("ghgflix.movieHideWatched", e.target.checked ? "1" : "0");
               }}
-              className="w-4 h-4 accent-ghg-red"
+              className="fx-switch"
             />
             Gesehene ausblenden
           </label>
@@ -157,11 +157,11 @@ export default function Movies() {
       {movies.length === 0 ? (
         <EmptyState icon={<Film className="w-14 h-14" />} title="Keine Filme" hint="Füge einen Filmordner hinzu und starte einen Scan." />
       ) : (
-        <div className="flex flex-wrap gap-4">
+        <Grid items={movies}>
           {movies.map((m) => (
             <MovieCardItem key={m.id} movie={m} onIdentify={setIdentify} progress={progMap.get(m.id)} />
           ))}
-        </div>
+        </Grid>
       )}
 
       {identify && <IdentifyDialog open onClose={() => setIdentify(null)} target={identify} onDone={() => {}} />}

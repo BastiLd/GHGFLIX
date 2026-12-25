@@ -30,8 +30,9 @@ export default defineConfig({
       { find: /^react(\/.*)?$/, replacement: path.join(root, "node_modules/react") + "$1" },
     ], dedupe: ["react", "react-dom"],
   },
-  define: { "process.env.EXPO_PUBLIC_APP_VARIANT": "globalThis.__GHG_DEVICE__" },
-  optimizeDeps: { noDiscovery: true, include: ["react", "react/jsx-runtime", "react-dom/client", "react-native-web"], esbuildOptions: { loader: { ".js": "jsx" } } },
+  // `global`: React Natives Animated setzt es voraus, im Browser heißt es globalThis.
+  define: { "process.env.EXPO_PUBLIC_APP_VARIANT": "globalThis.__GHG_DEVICE__", global: "globalThis" },
+  optimizeDeps: { noDiscovery: true, include: ["react", "react/jsx-runtime", "react-dom/client", "react-native-web"], esbuildOptions: { loader: { ".js": "jsx" }, define: { global: "globalThis" } } },
   server: { fs: { allow: [path.resolve(root, ".." )] }, proxy: { "/api": { target: process.env.GHGFLIX_TEST_SERVER_URL || "http://127.0.0.1:8490", changeOrigin: true } } },
   build: { rollupOptions: { input: { app: path.join(root, "app.html") } } },
 });

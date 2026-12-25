@@ -37,6 +37,7 @@ import { nextEpisode } from "../shared/seasons.js";
 import { FokusProvider, useFokusSystem } from "./src/fokus.js";
 import { Knopf, Laden, StandCtx, se } from "./src/bausteine.js";
 import { AuffrischenCtx, Ebene } from "./src/ebenen.js";
+import { Auftritt } from "./src/bewegung.js";
 import { folgenNach, folgenVor } from "./src/folgen.js";
 import { useKanalmeldungen } from "./src/kanalmeldungen.js";
 import { useNativePushNavigation } from "./src/native-push.js";
@@ -607,7 +608,7 @@ function AppInner() {
     return (
       <StandCtx.Provider value={standWert}>
         <TVShell {...huelle}>
-          <View key={oben ? `d${oben.nr}` : `${seite}:${ansichtNr}`} style={{ flex: 1 }}>{oben ? detail(oben) : wurzel()}</View>
+          <Auftritt key={oben ? `d${oben.nr}` : `${seite}:${ansichtNr}`} von="nur" style={{ flex: 1 }}>{oben ? detail(oben) : wurzel()}</Auftritt>
         </TVShell>
         {kartenMenue}
       </StandCtx.Provider>
@@ -621,8 +622,8 @@ function AppInner() {
       <View style={{ flex: 1 }}>
         <Ebene sichtbar={!spielt}>
           <HandyShell {...huelle}>
-            <Ebene key={`${seite}:${ansichtNr}`} sichtbar={!details.length}>{wurzel()}</Ebene>
-            {details.map((s, i) => <Ebene key={s.nr} sichtbar={i === details.length - 1}>{detail(s)}</Ebene>)}
+            <Ebene key={`${seite}:${ansichtNr}`} sichtbar={!details.length}><Auftritt von="nur" style={{ flex: 1 }}>{wurzel()}</Auftritt></Ebene>
+            {details.map((s, i) => <Ebene key={s.nr} sichtbar={i === details.length - 1}><Auftritt von="rechts" weg={56} style={{ flex: 1 }}>{detail(s)}</Auftritt></Ebene>)}
           </HandyShell>
         </Ebene>
         {spielt && <Ebene key="player">{player()}</Ebene>}

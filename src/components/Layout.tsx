@@ -14,7 +14,8 @@ import { useUiPrefs } from "../lib/uiPrefs";
 import type { ScanProgress } from "../lib/types";
 import { Wordmark, ZigZag } from "./Brand";
 import { Mascot } from "./Mascot";
-import { Spinner, Toasts } from "./ui";
+import { Num, Spinner, Toasts } from "./ui";
+import { useGlider, usePull } from "../lib/useMotion";
 import { refreshActiveProfile } from "../lib/profiles";
 import { MobileHeader, MobileNavigation } from "./MobileNavigation";
 
@@ -55,6 +56,10 @@ export function Layout() {
   const [search, setSearch] = useState("");
   const [version, setVersion] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
+  const navRef = useRef<HTMLElement>(null), mainRef = useRef<HTMLElement>(null);
+  useGlider(navRef, "a.active");
+  const pullClient = useQueryClient();
+  usePull(mainRef, () => pullClient.invalidateQueries());
   const pageTransition = useUiPrefs((s) => s.pageTransition && s.animations);
   const mini = usePlayback((s) => s.mini);
   const miniSize = useUiPrefs((s) => s.miniSize);
@@ -213,7 +218,8 @@ export function Layout() {
           {compact ? <ZigZag className="h-2 w-8" /> : <Wordmark />}
         </div>
 
-        <nav className={clsx("flex-1 space-y-1", compact ? "px-2" : "px-3")}>
+        <nav ref={navRef} className={clsx("fx-glide flex-1 space-y-1", compact ? "px-2" : "px-3")}>
+          <span className="fx-glider soft" aria-hidden style={{ marginTop: 0 }} />
           {NAV.filter(item=>!account?.profile?.is_child || !["/kanaele","/settings"].includes(item.to)).map((item) => (
             <NavLink
               key={item.to}
@@ -225,7 +231,7 @@ export function Layout() {
                   "flex items-center gap-3 rounded-lg font-medium transition",
                   compact ? "justify-center px-0 py-2.5" : "px-3 py-2.5",
                   isActive
-                    ? "bg-ghg-red/15 text-ghg-red border border-ghg-red/30"
+                    ? "active text-ghg-red border border-transparent"
                     : "text-ghg-muted hover:text-ghg-text hover:bg-ghg-surface2 border border-transparent",
                 )
               }
@@ -243,7 +249,9 @@ export function Layout() {
                   <span className="flex-1">{item.label}</span>
                   {counts[item.to] != null && (
                     <span
+                      key={item.to === "/kanaele" ? counts[item.to] : "zahl"}
                       className={clsx(
+                        item.to === "/kanaele" && "fx-pop",
                         "text-[10px] tabular-nums rounded-full px-1.5 py-0.5",
                         // Ungelesene Beiträge sind eine Meldung, keine Statistik —
                         // deshalb rot statt grau wie die Bibliothekszahlen.
@@ -252,7 +260,7 @@ export function Layout() {
                           : "text-ghg-muted bg-ghg-surface2",
                       )}
                     >
-                      {counts[item.to]}
+                      <Num value={counts[item.to]!} />
                     </span>
                   )}
                 </>
@@ -290,7 +298,7 @@ export function Layout() {
       </aside>
 
       {/* Main */}
-      <div className="app-content flex-1 flex flex-col min-w-0 min-h-0">
+      <div className="app-content relative flex-1 flex flex-col min-w-0 min-h-0">
         <MobileHeader />
         <header className="desktop-header h-16 shrink-0 flex items-center gap-4 px-8 border-b border-ghg-line bg-ghg-bg/80 backdrop-blur">
           <div className="relative flex-1 max-w-md">
@@ -357,7 +365,7 @@ export function Layout() {
             >
               <ScrollText className="w-4 h-4" />
               {fehlerZahl > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-ghg-red text-white text-[10px] font-bold flex items-center justify-center">
+                <span key={fehlerZahl} className="fx-pop absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-ghg-red text-white text-[10px] font-bold flex items-center justify-center">
                   {fehlerZahl > 9 ? "9+" : fehlerZahl}
                 </span>
               )}
@@ -367,7 +375,7 @@ export function Layout() {
 
         <Protokoll open={protokollOffen} onClose={() => setProtokollOffen(false)} />
 
-        <main className="flex-1 overflow-y-auto">
+        <main ref={mainRef} className="flex-1 overflow-y-auto">
           {/* re-mount on route change for a subtle page-transition fade (configurable) */}
           <div
             key={pageTransition ? location.pathname : "static"}

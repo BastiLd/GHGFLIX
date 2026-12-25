@@ -191,39 +191,3 @@ export const useUiPrefs = create<UiPrefsStore>((set, get) => ({
 
 /** Non-hook accessor for imperative code (player init, scroll handler …). */
 export const uiPrefs = () => useUiPrefs.getState();
-
-// ===== custom accent color (overrides the theme's red) =====
-
-const ACCENT_LS = "ghgflix.customAccent";
-
-function shade(hex: string, amt: number): string {
-  const n = parseInt(hex.replace("#", ""), 16);
-  if (Number.isNaN(n)) return hex;
-  const c = (v: number) => Math.min(255, Math.max(0, Math.round(v)));
-  const r = c(((n >> 16) & 255) + amt);
-  const g = c(((n >> 8) & 255) + amt);
-  const b = c((n & 255) + amt);
-  return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, "0")}`;
-}
-
-/** Apply (or clear with null) a custom accent color across the whole UI. */
-export function applyAccent(hex: string | null) {
-  const root = document.documentElement;
-  if (!hex) {
-    localStorage.removeItem(ACCENT_LS);
-    root.style.removeProperty("--color-ghg-red");
-    root.style.removeProperty("--color-ghg-red-bright");
-    root.style.removeProperty("--color-ghg-red-dark");
-    return;
-  }
-  localStorage.setItem(ACCENT_LS, hex);
-  root.style.setProperty("--color-ghg-red", hex);
-  root.style.setProperty("--color-ghg-red-bright", shade(hex, 34));
-  root.style.setProperty("--color-ghg-red-dark", shade(hex, -50));
-}
-
-export function loadAccent(): string | null {
-  const hex = localStorage.getItem(ACCENT_LS);
-  if (hex) applyAccent(hex);
-  return hex;
-}

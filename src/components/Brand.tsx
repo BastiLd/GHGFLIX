@@ -1,7 +1,8 @@
 export function ZigZag({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 120 12" preserveAspectRatio="none" className={className} fill="none" aria-hidden>
+    <svg viewBox="0 0 120 12" preserveAspectRatio="none" className={`zz-svg ${className ?? ""}`} fill="none" aria-hidden>
       <polyline
+        className="zz-line"
         points="2,9 14,3 26,9 38,3 50,9 62,3 74,9 86,3 98,9 110,3 118,7"
         stroke="var(--color-ghg-brand)"
         strokeWidth="3.5"
@@ -15,7 +16,7 @@ export function ZigZag({ className }: { className?: string }) {
 export function Wordmark({ size = "md" }: { size?: "md" | "lg" }) {
   const big = size === "lg";
   return (
-    <div className="select-none">
+    <div className="wordmark select-none">
       <div className={`${big ? "text-4xl" : "text-2xl"} font-black tracking-tight leading-none`}>
         <span className="text-ghg-text text-glow">GHG</span>
         <span className="text-ghg-brand">Flix</span>

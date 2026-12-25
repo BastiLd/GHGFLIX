@@ -88,7 +88,7 @@ export function Mascot() {
   return (
     <div ref={ref} className="fixed bottom-5 left-5 z-[120] select-none">
       {open && (
-        <div className="absolute bottom-14 left-0 w-64 bg-ghg-elevated border border-ghg-line rounded-xl shadow-2xl p-3 pop-in space-y-2">
+        <div className="absolute bottom-14 left-0 w-64 bg-ghg-elevated border border-ghg-line rounded-xl shadow-2xl p-3 pop-in fx-menu origin-bottom-left space-y-2">
           <p className="text-sm font-bold">{face.name}</p>
           {/* one-click resume of the last in-progress item */}
           {!busy && nextUp && (
@@ -155,7 +155,7 @@ export function Mascot() {
         title={busy ? "Scan läuft …" : face.name}
         className={`w-11 h-11 rounded-full bg-ghg-surface2/90 border border-ghg-line shadow-xl flex items-center justify-center text-2xl hover:scale-110 transition ${busy ? "mascot-busy" : "mascot-idle"}`}
       >
-        <span>{emoji}</span>
+        <span key={emoji + open} className="fx-pop">{emoji}</span>
       </button>
     </div>
   );

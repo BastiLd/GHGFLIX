@@ -14,6 +14,7 @@ import { playerDevice } from "./player-device.js";
 import { C, D, M, akzent, gross, st } from "./stile.js";
 import { qrErzeugen } from "./qr.js";
 import { Icon } from "./Icons.js";
+import { Auftritt, Balken, Drift, Funken, KartenAuftritt, Plopp } from "./bewegung.js";
 
 /* ══ Kleinkram ═══════════════════════════════════════════════════════════ */
 
@@ -130,19 +131,27 @@ export function Verlauf({ hoehe = 170, farbe = C.bg, von = "unten" }) {
 
 /* ══ Knöpfe ══════════════════════════════════════════════════════════════ */
 
-export function Knopf({ text, symbol, haupt, zeile, spalte, onPress, bereich, style }) {
+/** @param {boolean} [gemerkt]  Merker-Knopf: Beim Einschalten springt das Symbol und es sprüht Funken. */
+export function Knopf({ text, symbol, haupt, zeile, spalte, onPress, bereich, style, gemerkt }) {
+  const war = useRef(gemerkt), getippt = useRef(0), [funken, setFunken] = useState(0);
+  useEffect(() => {
+    // Nur nach einem Tipp hier, nicht wenn die Merkliste gerade erst geladen ist.
+    if (gemerkt && war.current === false && Date.now() - getippt.current < 4000) setFunken((n) => n + 1);
+    war.current = gemerkt;
+  }, [gemerkt]);
   return (
     <FKnopf
       zeile={zeile}
       spalte={spalte}
       bereich={bereich}
-      onPress={onPress}
+      onPress={gemerkt === undefined ? onPress : (e) => { getippt.current = Date.now(); return onPress(e); }}
       hitSlop={gross ? 0 : 4}
       style={[st.knopf, haupt && st.knopfHaupt, style]}
       fokusStil={st.fokus}
     >
-      {!!symbol && <Icon name={symbol} size={18} />}
+      {!!symbol && <Plopp k={`${symbol}${!!gemerkt}`}><Icon name={symbol} size={18} color={gemerkt ? C.redHell : "#fff"} /></Plopp>}
       <Text style={[st.knopfText, haupt && st.knopfTextHaupt]}>{text}</Text>
+      {gemerkt !== undefined && <Funken nr={funken} />}
     </FKnopf>
   );
 }
@@ -198,9 +207,9 @@ export function StandZeichen({ x }) {
   const stand = useContext(StandCtx);
   if (!stand || x._t !== "movie") return null;
   const p = stand.film(x);
-  if (p?.watched) return <View accessibilityLabel="Gesehen" style={st.abzeichenGesehen}><Icon name="check" size={gross ? 15 : 13} /></View>;
+  if (p?.watched) return <View accessibilityLabel="Gesehen" style={st.abzeichenGesehen}><Plopp k="gesehen" gleich><Icon name="check" size={gross ? 15 : 13} /></Plopp></View>;
   const anteil = p?.duration > 0 ? Math.min(1, p.position / p.duration) : 0;
-  return anteil > 0.01 ? <View style={st.fortschrittBg}><View style={[st.fortschrittFg, { width: `${Math.round(anteil * 100)}%` }]} /></View> : null;
+  return anteil > 0.01 ? <Balken anteil={anteil} hinter={st.fortschrittBg} vorn={st.fortschrittFg} /> : null;
 }
 
 function PosterKachel({ x, img, onPress, onLang, spalte }) {
@@ -281,7 +290,7 @@ export function PosterReihe({ zeile, items, img, onPress, onLang }) {
         initialNumToRender={Math.min(items.length, 20)}
         windowSize={5}
         renderItem={({ item, index }) => (
-          <PosterKachel x={item} img={img} onPress={onPress} onLang={onLang} spalte={index} />
+          <KartenAuftritt index={index}><PosterKachel x={item} img={img} onPress={onPress} onLang={onLang} spalte={index} /></KartenAuftritt>
         )}
         getItemLayout={(_, i) => ({
           length: M.posterB + 8 + M.luecke - 4,
@@ -318,9 +327,7 @@ function BreitKachel({ x, img, onPress, onLang, spalte, ohneFortschritt }) {
           <Icon name="play" size={gross ? 21 : 18} />
         </View>
         {!ohneFortschritt && anteil > 0 && (
-          <View style={st.fortschrittBg}>
-            <View style={[st.fortschrittFg, { width: `${Math.round(anteil * 100)}%` }]} />
-          </View>
+          <Balken anteil={anteil} hinter={st.fortschrittBg} vorn={st.fortschrittFg} />
         )}
       </View>
       <Text numberOfLines={1} style={st.kachelTitel}>{x.title}</Text>
@@ -347,10 +354,10 @@ export function BreitReihe({ zeile, items, img, onPress, onLang, ohneFortschritt
         removeClippedSubviews={false}
         initialNumToRender={Math.min(items.length, 20)}
         renderItem={({ item, index }) => (
-          <BreitKachel
+          <KartenAuftritt index={index}><BreitKachel
             x={item} img={img} onPress={onPress} onLang={onLang}
             spalte={index} ohneFortschritt={ohneFortschritt}
-          />
+          /></KartenAuftritt>
         )}
         getItemLayout={(_, i) => ({
           length: M.breitB + 8 + M.luecke - 4,
@@ -377,12 +384,12 @@ export function Hero({ x, img, zeile, aufAnsehen, aufInfos }) {
   return (
     <View style={st.hero}>
       {x.backdrop ? (
-        <Image source={{ uri: img(x.backdrop, "w1280") }} style={st.heroBild} />
+        <Drift source={{ uri: img(x.backdrop, "w1280") }} style={st.heroBild} />
       ) : (
         <View style={st.heroBild} />
       )}
       <Verlauf hoehe={M.heroH * 0.85} />
-      <View style={st.heroText}>
+      <Auftritt key={x.id} style={st.heroText}>
         <Text numberOfLines={2} style={st.heroTitel}>{x.title}</Text>
         <Text style={st.heroMeta}>{meta}</Text>
         {!!x.overview && (
@@ -394,7 +401,7 @@ export function Hero({ x, img, zeile, aufAnsehen, aufInfos }) {
             <Knopf text="Mehr Infos" spalte={1} onPress={aufInfos} />
           </View>
         </FokusReihe>
-      </View>
+      </Auftritt>
     </View>
   );
 }
@@ -416,15 +423,15 @@ export function BackdropKopf({ uri, hoehe }) {
 
 export function Dialog({ titel, children, aufSchliessen }) {
   return (
-    <FokusOverlay><View style={st.dialogHinter}>
-      <View style={st.dialogKasten}>
+    <FokusOverlay><Auftritt von="nur" style={st.dialogHinter}>
+      <Auftritt von="gross" style={st.dialogKasten}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 14 }}>
           {!!titel && <Text style={[st.h2, { flex: 1 }]}>{titel}</Text>}
           {aufSchliessen && <FKnopf accessibilityLabel="Menü schließen" bereich="dialog" zeile={-1} spalte={1} onPress={aufSchliessen} style={st.rundKnopf} fokusStil={st.fokus}><Icon name="close" /></FKnopf>}
         </View>
         {children}
-      </View>
-    </View></FokusOverlay>
+      </Auftritt>
+    </Auftritt></FokusOverlay>
   );
 }
 
@@ -467,7 +474,7 @@ export function DialogListe({ eintraege, aktiv, aufWahl }) {
             <Text style={st.knopfText}>{e.text}</Text>
             {!!e.zusatz && <Text style={[st.gedaempft, { fontSize: M.klein, marginTop: 2 }]}>{e.zusatz}</Text>}
           </View>
-          {aktiv === e.wert && <Icon name="check" color={C.red} />}
+          {aktiv === e.wert && <Plopp k={aktiv} gleich><Icon name="check" color={C.red} /></Plopp>}
         </FKnopf>
       ))}
     </ScrollView>

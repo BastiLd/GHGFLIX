@@ -23,6 +23,8 @@ import {
   BackdropKopf, Beschreibung, BreitReihe, Dialog, DialogListe, Hero, Knopf, LadeFehler, Laden,
   PosterReihe, Seite, fmtZeit, parseGenres, se, useZiehen,
 } from "./bausteine.js";
+import { Auftritt, Balken, KartenAuftritt, Plopp } from "./bewegung.js";
+import { Icon } from "./Icons.js";
 import { useSichtbar, useWiederSichtbar } from "./ebenen.js";
 import { RasterKachel, RasterZeile, inZeilen, kachelBreite, spaltenZahl, useBreite } from "./raster.js";
 import { C, D, M, gross, istTV, st } from "./stile.js";
@@ -195,7 +197,7 @@ export function RasterSeite({ titel, items, img, aufTitel, aufMenue, leerText })
         ListHeaderComponent={<View style={{ marginHorizontal: -(M.rand - 4), marginBottom: 10 }}>{kopf}</View>} ListEmptyComponent={leer}
         contentContainerStyle={{ paddingHorizontal: M.rand - 4, paddingBottom: 44 }} columnWrapperStyle={{ gap: M.luecke - 4, marginBottom: M.luecke - 4 }}
         initialNumToRender={8} windowSize={7} showsVerticalScrollIndicator={false} refreshControl={ziehen}
-        renderItem={({ item, index }) => <FokusReihe zeile={Math.floor(index / spalten)}><RasterKachel x={item} img={img} breite={kachelBreite(breite, spalten)} spalte={index % spalten} onPress={aufTitel} onLang={aufMenue} /></FokusReihe>}
+        renderItem={({ item, index }) => <FokusReihe zeile={Math.floor(index / spalten)}><KartenAuftritt index={index < 12 ? index : index % spalten}><RasterKachel x={item} img={img} breite={kachelBreite(breite, spalten)} spalte={index % spalten} onPress={aufTitel} onLang={aufMenue} /></KartenAuftritt></FokusReihe>}
       />
       {auswahl}
     </View>
@@ -401,7 +403,7 @@ export function SerienSeite({ api, img, id, lib, startStaffel, server, profil, a
             )}
             <Knopf
               text={favorit ? "In meiner Liste" : "Zu meiner Liste"}
-              symbol={favorit ? "♥" : "♡"}
+              symbol={favorit ? "♥" : "♡"} gemerkt={favorit}
               spalte={1}
               onPress={favUm}
             />
@@ -522,7 +524,7 @@ export function SerienSeite({ api, img, id, lib, startStaffel, server, profil, a
                 ]}
                 fokusStil={st.fokus}
               >
-                <View>
+                <Auftritt index={i} von="rechts" weg={gross ? 0 : 26}>
                   {e.still ? (
                     <Image
                       source={{ uri: img(e.still, "w300") }}
@@ -531,12 +533,9 @@ export function SerienSeite({ api, img, id, lib, startStaffel, server, profil, a
                   ) : (
                     <View style={{ width: gross ? 150 : 108, height: gross ? 84 : 61, borderRadius: 8, backgroundColor: C.surface }} />
                   )}
-                  {anteil > 0 && (
-                    <View style={st.fortschrittBg}>
-                      <View style={[st.fortschrittFg, { width: `${Math.round(anteil * 100)}%` }]} />
-                    </View>
-                  )}
-                </View>
+                  {anteil > 0 && <Balken anteil={anteil} hinter={st.fortschrittBg} vorn={st.fortschrittFg} />}
+                  {!!f?.watched && <View style={[st.abzeichenGesehen, { right: 4, bottom: undefined, top: 4 }]}><Plopp k="gesehen" gleich><Icon name="check" size={13} /></Plopp></View>}
+                </Auftritt>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={{ color: C.text, fontWeight: "700", fontSize: gross ? 14 : 12 }}>
                     {se(e.season, e.episode)}{e.title ? " · " + e.title : ""}
@@ -674,7 +673,7 @@ export function FilmSeite({ api, img, id, lib, aufTitel, aufAbspielen, aufZuruec
             />
             <Knopf
               text={vorgemerkt ? "In meiner Liste" : "Zu meiner Liste"}
-              symbol={vorgemerkt ? "♥" : "♡"} spalte={1} onPress={favUm}
+              symbol={vorgemerkt ? "♥" : "♡"} gemerkt={!!vorgemerkt} spalte={1} onPress={favUm}
             />
             <Knopf
               text={gesehen ? "Als ungesehen" : "Als gesehen"}

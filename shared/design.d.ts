@@ -1,6 +1,6 @@
 export interface Theme { id: string; name: string; accent: string; bg?: string; bg2?: string; surface?: string; surface2?: string; elevated?: string; line?: string; text?: string; muted?: string }
 export interface Palette { bg: string; bg2: string; surface: string; surface2: string; elevated: string; line: string; text: string; muted: string }
-export interface AppDesign { theme: string; accent: string | null; oled: boolean; cardSize: "klein" | "normal" | "gross"; corners: "eckig" | "normal" | "rund"; textScale: number; badges: boolean; hero: boolean; startPage: "home" | "movies" | "shows" | "list"; hiddenRows: string[] }
+export interface AppDesign { theme: string; accent: string | null; oled: boolean; cardSize: "klein" | "normal" | "gross"; corners: "eckig" | "normal" | "rund"; textScale: number; badges: boolean; motion: boolean; hero: boolean; startPage: "home" | "movies" | "shows" | "list"; hiddenRows: string[] }
 export const BRAND: { red: string; white: string };
 export const DARK: Palette;
 export const THEMES: Theme[];

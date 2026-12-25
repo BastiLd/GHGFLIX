@@ -8,6 +8,8 @@ import {
   Captions,
   Check,
   ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   Gauge,
   Layers,
   ListVideo,
@@ -129,6 +131,13 @@ async function buildMpvArgs(): Promise<string[]> {
 }
 
 let sharedFullscreen: ReturnType<typeof createFullscreenController> | undefined;
+
+/** Kurzes Zeichen in der Bildmitte bei Start und Pause — nicht schon beim Öffnen. */
+function PlayPulse({ paused }: { paused: boolean }) {
+  const first = useRef(true), [n, setN] = useState(0);
+  useEffect(() => { if (first.current) { first.current = false; return; } setN((v) => v + 1); }, [paused]);
+  return n ? <div key={n} className="fx-pulse" aria-hidden>{paused ? <Pause className="w-9 h-9 fill-white" /> : <Play className="w-9 h-9 fill-white" />}</div> : null;
+}
 
 export default function Player() {
   const touchLayout = useMobileLayout();
@@ -1387,7 +1396,9 @@ export default function Player() {
           toggleFullscreen();
         }}
       />
-      {touch.hud && <div role="status" className="absolute top-1/4 left-1/2 -translate-x-1/2 bg-black/75 rounded-xl px-4 py-3 pointer-events-none">{touch.hud}</div>}
+      {!pip && videoReady && !error && <PlayPulse paused={paused} />}
+      {touch.seek && <div key={touch.seek.id} className={`fx-seek ${touch.seek.by > 0 ? "vor" : "zurueck"}`} aria-hidden>{touch.seek.by > 0 ? <ChevronsRight size={44} /> : <ChevronsLeft size={44} />}</div>}
+      {touch.hud && <div role="status" className="fx-hud absolute top-1/4 left-1/2 -translate-x-1/2 bg-black/75 rounded-xl px-4 py-3 pointer-events-none">{touch.hud}</div>}
       <Modal open={settingsOpen} onClose={() => setSettingsOpen(false)} title="Untertitel & Touch-Gesten"><PlayerSettingsEditor /></Modal>
 
       {error && (
@@ -1474,7 +1485,7 @@ export default function Player() {
 
       {/* episode quick-list panel */}
       {epPanel && (
-        <div className="absolute top-0 right-0 bottom-0 w-96 max-w-[85vw] bg-ghg-bg/95 border-l border-ghg-line flex flex-col fade-in z-20" onClick={(e) => e.stopPropagation()}>
+        <div className="absolute top-0 right-0 bottom-0 w-96 max-w-[85vw] bg-ghg-bg/95 border-l border-ghg-line flex flex-col fx-side z-20" onClick={(e) => e.stopPropagation()}>
           <div className="flex items-center justify-between px-4 py-3 border-b border-ghg-line">
             <p className="font-bold text-sm">Wiedergabeliste</p>
             <button onClick={() => setEpPanel(false)} className="p-1.5 rounded-lg hover:bg-ghg-surface2">
@@ -1667,7 +1678,7 @@ export default function Player() {
                 {versions.length > 1 && <span className="text-[10px] text-ghg-muted">×{versions.length}</span>}
               </button>
               {trackMenu === "version" && (
-                <div className="absolute bottom-12 right-0 w-72 bg-ghg-elevated border border-ghg-line rounded-lg shadow-2xl overflow-hidden fade-in max-h-96 overflow-y-auto">
+                <div className="absolute bottom-12 right-0 w-72 bg-ghg-elevated border border-ghg-line rounded-lg shadow-2xl overflow-hidden pop-in fx-menu origin-bottom-right max-h-96 overflow-y-auto">
                   {streamChoices.length > 0 && <p className="px-3 pt-2 pb-1 text-[11px] uppercase tracking-wide text-ghg-muted">Qualität</p>}
                   {streamChoices.map((c) => (
                     <button key={c.id} aria-pressed={streamQuality === c.id} onClick={() => pickStreamQuality(c.id)} className={`w-full text-left px-3 py-2 text-sm hover:bg-ghg-surface2 flex items-center justify-between gap-2 ${streamQuality === c.id ? "text-ghg-red" : ""}`}>
@@ -1702,7 +1713,7 @@ export default function Player() {
                 <ChevronRight className="w-5 h-5" /> Kapitel
               </button>
               {trackMenu === "chapters" && (
-                <div className="absolute bottom-12 right-0 w-64 bg-ghg-elevated border border-ghg-line rounded-lg shadow-2xl overflow-hidden fade-in max-h-72 overflow-y-auto">
+                <div className="absolute bottom-12 right-0 w-64 bg-ghg-elevated border border-ghg-line rounded-lg shadow-2xl overflow-hidden pop-in fx-menu origin-bottom-right max-h-72 overflow-y-auto">
                   <p className="px-3 pt-2 pb-1 text-[11px] uppercase tracking-wide text-ghg-muted">Kapitel</p>
                   {chapters.map((c, i) => {
                     const active = position >= c.time && (i + 1 >= chapters.length || position < chapters[i + 1].time);
@@ -1731,7 +1742,7 @@ export default function Player() {
               <Gauge className="w-5 h-5" /> {speed}×
             </button>
             {trackMenu === "speed" && (
-              <div className="absolute bottom-12 right-0 w-64 bg-ghg-elevated border border-ghg-line rounded-lg shadow-2xl overflow-hidden fade-in max-h-96 overflow-y-auto">
+              <div className="absolute bottom-12 right-0 w-64 bg-ghg-elevated border border-ghg-line rounded-lg shadow-2xl overflow-hidden pop-in fx-menu origin-bottom-right max-h-96 overflow-y-auto">
                 <p className="px-3 pt-2 pb-1 text-[11px] uppercase tracking-wide text-ghg-muted">Geschwindigkeit</p>
                 <div className="flex flex-wrap gap-1 px-2 pb-2">
                   {SPEEDS.map((s) => (
@@ -1826,7 +1837,7 @@ function TrackMenu({
   onAddExternal?: () => void;
 }) {
   return (
-    <div className="absolute bottom-12 right-0 w-64 bg-ghg-elevated border border-ghg-line rounded-lg shadow-2xl overflow-hidden fade-in max-h-72 overflow-y-auto">
+    <div className="absolute bottom-12 right-0 w-64 bg-ghg-elevated border border-ghg-line rounded-lg shadow-2xl overflow-hidden pop-in fx-menu origin-bottom-right max-h-72 overflow-y-auto">
       {allowOff && (
         <button onClick={() => onSelect("no")} className={`w-full text-left px-3 py-2 text-sm hover:bg-ghg-surface2 flex items-center justify-between gap-2 ${current === "no" ? "text-ghg-red" : ""}`}>
           Aus {current === "no" && <Check className="w-4 h-4 shrink-0" />}

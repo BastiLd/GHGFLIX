@@ -18,8 +18,9 @@
 import React from "react";
 import { Text, View } from "react-native";
 import { FKnopf } from "./fokus.js";
-import { C, M, gross, st } from "./stile.js";
+import { C, M, akzent, gross, st } from "./stile.js";
 import { Icon } from "./Icons.js";
+import { Gleiter, Plopp } from "./bewegung.js";
 
 /**
  * Symbole als Text — keine Bild-Abhängigkeit, die beim Start fehlen könnte.
@@ -55,9 +56,11 @@ export const NAV = [
  * Logik benutzt — nur die Richtung dreht sich: hier zählt die SPALTE.
  */
 export function Unterleiste({ seite, aufSeite, zahlen, handy = false, child = false }) {
+  const plaetze = NAV.filter((n) => (!handy || n.id !== "list") && (!child || !["channels","settings"].includes(n.id)));
   return (
     <View style={st.unten}>
-      {NAV.filter((n) => (!handy || n.id !== "list") && (!child || !["channels","settings"].includes(n.id))).map((n, i) => {
+      <Gleiter platz={plaetze.findIndex((n) => n.id === seite)} anzahl={plaetze.length} style={{ height: 50, marginTop: 4, borderRadius: 13, backgroundColor: akzent(0.16) }} />
+      {plaetze.map((n, i) => {
         const aktiv = seite === n.id;
         return (
           <FKnopf
@@ -75,13 +78,13 @@ export function Unterleiste({ seite, aufSeite, zahlen, handy = false, child = fa
               return (
                 <>
                   <View>
-                    <Icon name={n.symbol} size={24} color={farbe} />
+                    <Plopp k={aktiv} von={aktiv ? 0.6 : 0.9}><Icon name={n.symbol} size={24} color={farbe} /></Plopp>
                     {zahlen?.[n.id] != null && (
-                      <View style={st.untenBlase}>
+                      <Plopp k={zahlen[n.id]} style={st.untenBlase}>
                         <Text style={st.untenBlaseText} numberOfLines={1}>
                           {zahlen[n.id] > 99 ? "99+" : zahlen[n.id]}
                         </Text>
-                      </View>
+                      </Plopp>
                     )}
                   </View>
                   <Text numberOfLines={1} style={[st.untenText, { color: farbe }]}>
